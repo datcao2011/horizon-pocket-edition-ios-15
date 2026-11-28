@@ -3,6 +3,37 @@
 //! The sources write Markdown (the registry's `description`, Modrinth's body). The catalog's
 //! screen on a phone draws text and nothing else, so this keeps the words and their shape
 //! (headings, paragraphs, list items) and drops the marks, the pictures and the HTML.
+//!
+//! And what a project's row says where its button is ([`row_state`]).
+
+/// What a row of the catalog's list, and its page's head, says where its button is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowState {
+    /// It is being installed now.
+    Installing,
+    /// Its file is in the game folder: it says Installed, and Remove is offered.
+    Installed,
+    /// A native mod compiled into this app (iOS) with no file in the game folder: it says
+    /// Installed too, and there is nothing to remove.
+    BuiltIn,
+    /// It can be installed.
+    Install,
+}
+
+/// A row's state. `on_shelf`: its file is in the game folder. `compiled_in`: it is a native mod
+/// this app was built with. Either way the row says Installed: nobody is offered again what
+/// the app already has.
+pub fn row_state(installing: bool, on_shelf: bool, compiled_in: bool) -> RowState {
+    if installing {
+        RowState::Installing
+    } else if on_shelf {
+        RowState::Installed
+    } else if compiled_in {
+        RowState::BuiltIn
+    } else {
+        RowState::Install
+    }
+}
 
 /// One block of a description.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,5 +345,18 @@ mod tests {
         assert_eq!(found, wanted);
         assert!(lines("").is_empty());
         assert!(lines("\n\n  \n").is_empty());
+    }
+
+    #[test]
+    fn a_mod_built_into_the_app_says_installed_and_is_not_offered_again() {
+        assert_eq!(row_state(false, false, false), RowState::Install);
+        // Compiled into the app, no file in the game folder: Installed, nothing to remove.
+        assert_eq!(row_state(false, false, true), RowState::BuiltIn);
+        // Its file is here, compiled in or not: Installed, with Remove.
+        assert_eq!(row_state(false, true, false), RowState::Installed);
+        assert_eq!(row_state(false, true, true), RowState::Installed);
+        // While it installs, that is what its row says.
+        assert_eq!(row_state(true, false, false), RowState::Installing);
+        assert_eq!(row_state(true, false, true), RowState::Installing);
     }
 }

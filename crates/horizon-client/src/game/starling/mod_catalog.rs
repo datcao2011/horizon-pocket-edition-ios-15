@@ -11,7 +11,7 @@
 use super::Game;
 #[cfg(target_os = "android")]
 use super::native_builds::{density, wrapped};
-use horizon_client::catalog_page::Line;
+use horizon_client::catalog_page::{Line, RowState, row_state};
 use horizon_client::{
     hud::HudBatch,
     ui_theme::{Face, Ui, color},
@@ -255,6 +255,26 @@ struct PageText {
     lines: Vec<(Style, String)>,
 }
 
+/// Horizon PE: what the page of a native mod says when it is compiled into this app.
+fn built_in_note() -> &'static str {
+    "Native mod: it is built into this app already, so there is nothing to install. To stop \
+     it, turn it off in Options > Mods; the next build without it takes it out."
+}
+
+/// Horizon PE: whether `project` is a native mod compiled into this app.
+fn compiled_in(card: &Catalog, project: &Project) -> bool {
+    starling_catalog::is_native_mod(project) && card.built.contains(&project.id)
+}
+
+/// Horizon PE: what `project`'s row and page say where its button is.
+fn state_of(card: &Catalog, shared: &Shared, project: &Project) -> RowState {
+    row_state(
+        shared.installing.as_deref() == Some(project.title.as_str()),
+        card.installed.contains(&project.id),
+        compiled_in(card, project),
+    )
+}
+
 /// What a mod's kind means for the player, on its page.
 fn kind_note(native: bool) -> &'static str {
     if !native {
@@ -295,7 +315,11 @@ fn page_lines(
     let mut out = Vec::new();
     let gap = (Style::Gap, String::new());
     if card.shelf == Shelf::Mods {
-        let note = kind_note(starling_catalog::is_native_mod(project));
+        let note = if compiled_in(card, project) {
+            built_in_note()
+        } else {
+            kind_note(starling_catalog::is_native_mod(project))
+        };
         wrap_into(ui, &mut out, Style::Body, width, note);
         out.push(gap.clone());
     }
@@ -435,14 +459,16 @@ fn draw_page_head(
     let back = [MARGIN, 8.0, 130.0, 62.0];
     button(ui, back, "Back", false, Act::Back, drawn);
     let rect = [edge - ROW_BUTTON_W, 8.0, ROW_BUTTON_W, 62.0];
-    if shared.installing.as_deref() == Some(project.title.as_str()) {
-        label(ui, rect, color::MUTED, "Installing");
-    } else if card.installed.contains(&project.id) {
-        let said = [rect[0] - 150.0, rect[1], 140.0, rect[3]];
-        label(ui, said, color::MUTED, "Installed");
-        button(ui, rect, "Remove", false, Act::Remove(page.index), drawn);
-    } else {
-        button(ui, rect, "Install", true, Act::Install(page.index), drawn);
+    match state_of(card, shared, project) {
+        RowState::Installing => label(ui, rect, color::MUTED, "Installing"),
+        RowState::Installed => {
+            let said = [rect[0] - 150.0, rect[1], 140.0, rect[3]];
+            label(ui, said, color::MUTED, "Installed");
+            button(ui, rect, "Remove", false, Act::Remove(page.index), drawn);
+        }
+        // Horizon PE: compiled into the app, with no file here to remove.
+        RowState::BuiltIn => label(ui, rect, color::MUTED, "Installed"),
+        RowState::Install => button(ui, rect, "Install", true, Act::Install(page.index), drawn),
     }
     let room = edge - MARGIN;
     let title = fitted(ui, Face::Semibold, TITLE_TEXT, room, &project.title);
@@ -801,6 +827,9 @@ pub(super) struct Catalog {
     /// The projects installed from here whose file is there, by id, and when that was looked at.
     installed: HashSet<String>,
     checked_at: Option<Instant>,
+    /// Horizon PE (iOS): the native mods compiled into this app, by id. Their rows say Installed
+    /// whether a file of theirs is in the game folder or not.
+    built: HashSet<String>,
     /// The project the player was asked about removing: nothing else takes a touch meanwhile.
     removing: Option<Project>,
     /// What that question says (`removal_note`).
@@ -1136,27 +1165,31 @@ fn draw_list(
             ROW_BUTTON_W,
             ROW_BUTTON_H,
         ];
-        if shared.installing.as_deref() == Some(project.title.as_str()) {
-            label(ui, rect, color::MUTED, "Installing");
-        } else if card.installed.contains(&project.id) {
-            let (state, remove) = installed_parts(rect);
-            label(ui, state, color::MUTED, "Installed");
-            ui.rounded(
-                remove[0],
-                remove[1],
-                remove[2],
-                remove[3],
-                10.0,
-                color::hover(),
-            );
-            label(ui, remove, color::text(), "Remove");
-            if let Some(part) = list::shown_part(remove, top, bottom) {
-                drawn.push((part, Act::Remove(i)));
+        match state_of(card, shared, project) {
+            RowState::Installing => label(ui, rect, color::MUTED, "Installing"),
+            RowState::Installed => {
+                let (state, remove) = installed_parts(rect);
+                label(ui, state, color::MUTED, "Installed");
+                ui.rounded(
+                    remove[0],
+                    remove[1],
+                    remove[2],
+                    remove[3],
+                    10.0,
+                    color::hover(),
+                );
+                label(ui, remove, color::text(), "Remove");
+                if let Some(part) = list::shown_part(remove, top, bottom) {
+                    drawn.push((part, Act::Remove(i)));
+                }
             }
-        } else {
-            plate(ui, rect, "Install", true);
-            if let Some(part) = list::shown_part(rect, top, bottom) {
-                drawn.push((part, Act::Install(i)));
+            // Horizon PE: compiled into the app, with no file here to remove.
+            RowState::BuiltIn => label(ui, rect, color::MUTED, "Installed"),
+            RowState::Install => {
+                plate(ui, rect, "Install", true);
+                if let Some(part) = list::shown_part(rect, top, bottom) {
+                    drawn.push((part, Act::Install(i)));
+                }
             }
         }
         // Horizon PE: a tap on the row, off its button (which is found first), opens its page.
@@ -1530,6 +1563,7 @@ impl Game<'_> {
             card.native_added = false;
         }
         card.installed = starling_catalog::installed_projects(&Self::game_dir());
+        card.built = built_in_mods().into_iter().map(|(id, _)| id).collect();
         // A picture that could not be had last time is asked for again.
         card.shared
             .lock()

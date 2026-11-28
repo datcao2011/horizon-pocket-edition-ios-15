@@ -210,6 +210,8 @@ pub mod ticket_levels;
 pub mod title;
 pub mod toasts;
 pub mod touch;
+// Horizon PE: what takes an iPhone keyboard's characters first (game/runtime/control.rs).
+pub mod typed_text;
 pub mod ui_theme;
 pub mod vanillagen;
 pub mod viewed_levels_net;

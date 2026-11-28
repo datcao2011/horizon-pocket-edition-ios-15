@@ -267,6 +267,26 @@ impl Pending {
     }
 }
 
+/// How long a build usually takes, in minutes. The mod builder compiles the mods and links the
+/// program against the release's compiled game (.github/workflows/mod-builder.yml); a build
+/// used to compile the whole game, 30 to 60 minutes. The Mods page says it and so do a
+/// release's notes (whats_new.rs), which a test there keeps in step with this.
+pub const USUAL_MINUTES: u32 = 5;
+
+/// What the Mods page says while a build is being made, `minutes` after it was asked for.
+pub fn building_line(minutes: u64) -> String {
+    format!("Building: {minutes} min so far, usually about {USUAL_MINUTES}.")
+}
+
+/// What the Mods page says of a build before one is asked for.
+pub fn build_note() -> String {
+    format!(
+        "On iPhone and iPad a mod with code is built into the app. Tap Build. It takes about \
+         {USUAL_MINUTES} minutes, longer when many players are building, or no time if someone \
+         built the same mods before. You don't have to wait: keep playing, or close the app."
+    )
+}
+
 /// A list of mods in words: "a", "a and b", "a, b and c".
 pub fn mods_label(mods: &[String]) -> String {
     match mods {
@@ -437,5 +457,17 @@ mod tests {
             mods_label(&["a".into(), "b".into(), "c".into()]),
             "a, b and c"
         );
+    }
+
+    #[test]
+    fn the_mods_page_says_how_long_a_build_takes_now() {
+        let line = building_line(3);
+        assert_eq!(line, "Building: 3 min so far, usually about 5.");
+        let note = build_note();
+        assert!(note.contains("about 5 minutes, longer when"), "{note}");
+        assert!(note.contains("or no time if someone built"));
+        // The whole game's compile is no longer what a player waits for.
+        assert!(!note.contains("30 to 60"), "{note}");
+        assert!(!line.contains("30 to 60"), "{line}");
     }
 }

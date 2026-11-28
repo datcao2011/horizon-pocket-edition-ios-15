@@ -399,10 +399,7 @@ fn follow(shared: Arc<Mutex<Shared>>, service: &'static str, device: String) {
                 &key,
                 format!("Waiting for one of GitHub's Macs ({minutes} min so far)."),
             ),
-            Ok((key, State::Building { .. })) => keyed(
-                &key,
-                format!("Building: {minutes} min so far, usually 30 to 60."),
-            ),
+            Ok((key, State::Building { .. })) => keyed(&key, mod_builds::building_line(minutes)),
             Ok((_, State::Failed { reason })) => {
                 return fail(format!(
                     "{reason} One of the mods may not fit this game's version: turn it off and \
@@ -701,13 +698,7 @@ impl Game<'_> {
                         &mut game,
                         format!("Not in this app yet: {}.", listed(&fresh)),
                     );
-                    text(
-                        &mut game,
-                        "On iPhone and iPad a mod with code is built into the app. Tap Build. \
-                         It takes 30 to 60 minutes, or no time if someone built the same mods \
-                         before. You don't have to wait: keep playing, or close the app."
-                            .to_owned(),
-                    );
+                    text(&mut game, mod_builds::build_note());
                 }
                 (None, false) => {
                     title(&mut game, "Build needed");

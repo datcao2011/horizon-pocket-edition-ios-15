@@ -35,6 +35,29 @@ pub struct Earlier {
 
 const NOTES: &[Notes] = &[
     Notes {
+        version: "1.1.2",
+        // Nothing changed about the controls.
+        controls: &[],
+        new: &[
+            "A build with your mods now takes about 5 minutes, not 30 to 60.",
+            "The Catalog says Installed for a mod already built into your app.",
+        ],
+        fixed: &[
+            "You can type in the forms a server shows you, such as a login.",
+        ],
+        // 1.1.1 came out days before: its own news is said again, for whoever skipped it.
+        earlier: Some(Earlier {
+            heading: "In 1.1.1, the release before",
+            version: "1.1.1",
+            new: &["Your own music keeps playing while you play."],
+            fixed: &[
+                "Leaves and plants wave again with a shader pack.",
+                "The mods button on the title screen follows a build to its end.",
+                "The Catalog no longer offers mods an iPhone can't run.",
+            ],
+        }),
+    },
+    Notes {
         version: "1.1.1",
         // 1.1.0 came out the day before: its controls and its news are said again here, for
         // whoever went from 1.0.0 straight to this one.
@@ -118,6 +141,18 @@ mod tests {
             due("1.1.1", Some("1.1.0")).map(|n| n.version),
             Some("1.1.1")
         );
+        assert_eq!(
+            due("1.1.2", Some("1.1.1")).map(|n| n.version),
+            Some("1.1.2")
+        );
+    }
+
+    /// The time a build takes is said as the Mods page says it (`mod_builds::USUAL_MINUTES`).
+    #[test]
+    fn the_notes_give_the_build_time_the_mods_page_gives() {
+        let notes = notes("1.1.2").expect("1.1.2's notes");
+        let said = format!("about {} minutes", crate::mod_builds::USUAL_MINUTES);
+        assert!(notes.new.iter().any(|line| line.contains(&said)), "{said}");
     }
 
     /// What a card carries of an earlier release is that release's own lines, word for word,
@@ -143,7 +178,7 @@ mod tests {
                 assert!(left.is_empty() || !notes.controls.is_empty());
             }
         }
-        assert_eq!(carried, 1, "1.1.1 carries 1.1.0's");
+        assert_eq!(carried, 2, "each carries the one before's");
     }
 
     #[test]
