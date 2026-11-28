@@ -46,8 +46,8 @@ echo "::group::stderr.log"; cat "$logs/stderr.log" 2>/dev/null || true; echo "::
 echo "::group::latest.log"; cat "$logs/latest.log" 2>/dev/null || true; echo "::endgroup::"
 failed=0
 # The Simulator's GPU is not of Apple's family 4, so wgpu gives it 15 inter-stage shader variables
-# where every iPhone iOS 16 runs on (A11 and later) has 31: the renderer's pipelines stop there,
-# in the Simulator only. Any other panic is the app's.
+# where an A11 or later iPhone has 31 (an A9/A10 iPhone, the oldest iOS 15 runs on, has 15 too):
+# the renderer's pipelines stop there, in the Simulator only. Any other panic is the app's.
 simulator_limit='max_inter_stage_shader_variables` limit (15)'
 simulator_stop=0
 if grep -qF "$simulator_limit" "$logs/stderr.log" 2>/dev/null; then
