@@ -40,10 +40,12 @@ From 1.1.0 the game asks for that build itself. You need no GitHub account, no f
 2. Back on the Mods page, its top says which mods this app has, and that the ones turned on aren't
    all in it. Press **Build**.
 3. Keep playing. If someone already built the same mods for the same version of the game, the
-   build is ready at once. If not, GitHub builds it (about 30 to 60 minutes) and the game follows
-   it. When it is ready, or if it failed, a toast says so wherever you are, and the title screen
-   shows a line under the account button until you install or dismiss it; tapping it opens the
-   Mods page. If the app was closed when the build finished, it catches up the next time it starts.
+   build is ready at once. If not, GitHub builds it (about 5 minutes; when many players build at
+   once it waits its turn, and the Mods page says how many builds are ahead of it) and the game
+   follows it. When it is ready, or if it failed, a toast says so wherever you are, and the title
+   screen shows a line under the account button until you install or dismiss it; tapping it opens
+   the Mods page. If the app was closed when the build finished, it catches up the next time it
+   starts.
 4. Press **Install...**: the share sheet opens with the .ipa; pick **SideStore**, **AltStore**,
    **LiveContainer** or the app you sideload with (**Save to Files** keeps a copy instead). It
    installs over Horizon PE: the same app. Options > Mods lists the mods that are in it; each

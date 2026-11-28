@@ -560,6 +560,75 @@ test("a build the builder is making is found by its key, and only where it was s
   assert.equal((await still.json()).state, "failed");
 });
 
+test("a waiting build says how many builds are ahead of it", async () => {
+  const key = await buildKey(TAG, MODS);
+  const other = (id, status, created_at, more = {}) => ({
+    id,
+    display_title: `mod-build ${String(id).padStart(24, "0")}`,
+    status,
+    created_at,
+    ...more,
+  });
+  const mine = {
+    id: 20,
+    display_title: `mod-build ${key}`,
+    status: "queued",
+    created_at: "2026-11-24T11:50:00Z",
+  };
+  // GitHub lists the newest first.
+  const builderRuns = [
+    // Asked for after it: behind it.
+    other(22, "queued", "2026-11-24T11:55:00Z"),
+    other(21, "in_progress", "2026-11-24T11:52:00Z"),
+    mine,
+    // Asked for before it and not finished: waiting, or being made.
+    other(19, "queued", "2026-11-24T11:49:00Z"),
+    other(18, "in_progress", "2026-11-24T11:40:00Z"),
+    other(17, "queued", "2026-11-24T11:30:00Z"),
+    // Finished: no longer in the way.
+    other(16, "completed", "2026-11-24T11:00:00Z", { conclusion: "success" }),
+    // Not a player's build (a trial of the builder): not counted.
+    {
+      id: 15,
+      display_title: "mod-builder trial · v1.1.1 · zoom@1.0.0",
+      status: "queued",
+      created_at: "2026-11-24T10:00:00Z",
+    },
+  ];
+  const line = github({ builder: { ref: "main", tags: [TAG] }, builderRuns });
+  const e = env();
+  e.LIMITS.map.set(`w:${key}`, "b");
+  const waiting = await handle(get(`/v1/build/${key}`), e, line.fetcher, NOW);
+  assert.deepEqual(await waiting.json(), {
+    key,
+    state: "queued",
+    since: "2026-11-24T11:50:00Z",
+    ahead: 3,
+  });
+  // The same build asked for again is found waiting, with the same word.
+  const again = await handle(asking(MODS), e, line.fetcher, NOW);
+  assert.equal((await again.json()).ahead, 3);
+  assert.equal(posts(line.asked).length, 0);
+  // The first in line has none ahead; one being made says nothing of a line.
+  const first = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [mine] });
+  const next = await handle(get(`/v1/build/${key}`), e, first.fetcher, NOW);
+  assert.equal((await next.json()).ahead, 0);
+  const made = github({
+    builder: { ref: "main", tags: [TAG] },
+    builderRuns: [{ ...mine, status: "in_progress" }, other(19, "queued", "2026-11-24T11:49:00Z")],
+  });
+  const during = await handle(get(`/v1/build/${key}`), e, made.fetcher, NOW);
+  assert.deepEqual(await during.json(), {
+    key,
+    state: "building",
+    since: "2026-11-24T11:50:00Z",
+  });
+  // The release's own workflow counts its own line the same way.
+  const own = github({ runs: [mine, other(19, "queued", "2026-11-24T11:49:00Z")] });
+  const old = await handle(get(`/v1/build/${key}`), env(), own.fetcher, NOW);
+  assert.equal((await old.json()).ahead, 1);
+});
+
 test("a build GitHub had no machine for is started again in the builder too", async () => {
   const key = await buildKey(TAG, MODS);
   const { fetcher, asked } = github({

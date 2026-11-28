@@ -12,7 +12,7 @@
 //! is offered first; it steps aside for the catalog and the options.
 //!
 //! Its notes scroll under a finger, between its title and "Got it", which stay where they are:
-//! a release that carries the one before's notes (`whats_new::Earlier`) has more to say than a
+//! a release that carries earlier ones' notes (`whats_new::Earlier`) has more to say than a
 //! phone's screen is tall. While there is more below, the card says so beside the button.
 use super::Game;
 use horizon_client::{
@@ -187,10 +187,15 @@ impl Game<'_> {
             ("Fixed", notes.fixed),
         ];
         lay_out(&ui, &mut lines, &parts, room);
-        if let Some(earlier) = &notes.earlier {
+        // The releases before, the newest first, each under its own title.
+        for earlier in notes.earlier {
             lines.push(Line::Gap(12.0));
             lines.push(Line::Earlier(earlier.heading));
-            let parts = [("New", earlier.new), ("Fixed", earlier.fixed)];
+            let parts = [
+                ("Controls", earlier.controls),
+                ("New", earlier.new),
+                ("Fixed", earlier.fixed),
+            ];
             lay_out(&ui, &mut lines, &parts, room);
         }
         let body: f32 = lines.iter().map(Line::height).sum();

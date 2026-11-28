@@ -165,8 +165,10 @@ pub fn request(tag: &str, mods: &[String], device: &str) -> String {
 pub enum State {
     /// Built, and its file is there to fetch (its size in bytes).
     Ready { size: u64 },
-    /// Asked for; GitHub has not started on it.
-    Queued,
+    /// Asked for; GitHub has not started on it. `ahead`: how many other players' builds were
+    /// asked for before it and are not finished, when the service says (one set up before
+    /// 1.1.2 does not).
+    Queued { ahead: Option<u32> },
     /// Being built since then (GitHub's time, as it gave it).
     Building { since: String },
     /// It failed, and where.
@@ -183,11 +185,13 @@ pub fn read_state(text: &str) -> Result<(String, State), String> {
         .as_str()
         .filter(|key| key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit()))
         .ok_or("The build service's answer names no build.")?;
+    // How many builds are ahead of a waiting one, when the service says.
+    let ahead = answer["ahead"].as_u64().map(|n| n.min(9_999) as u32);
     let state = match answer["state"].as_str().unwrap_or_default() {
         "ready" => State::Ready {
             size: answer["size"].as_u64().unwrap_or_default(),
         },
-        "queued" => State::Queued,
+        "queued" => State::Queued { ahead },
         "building" => State::Building {
             since: answer["since"].as_str().unwrap_or_default().to_owned(),
         },
@@ -273,6 +277,20 @@ impl Pending {
 /// release's notes (whats_new.rs), which a test there keeps in step with this.
 pub const USUAL_MINUTES: u32 = 5;
 
+/// What the Mods page says while a build waits its turn, `minutes` after it was asked for.
+/// GitHub lends a few machines at a time, so a build waits while other players' are made: said
+/// so, with how many are ahead when the service knows, so nobody takes the wait for a build
+/// that hangs.
+pub fn waiting_line(ahead: Option<u32>, minutes: u64) -> String {
+    let line = match ahead {
+        Some(0) => "Yours is next: waiting for a free machine".to_owned(),
+        Some(1) => "In line: 1 other player's build is ahead of yours".to_owned(),
+        Some(n) => format!("In line: {n} other players' builds are ahead of yours"),
+        None => "In line for a free machine, behind any builds asked for earlier".to_owned(),
+    };
+    format!("{line} ({minutes} min so far).")
+}
+
 /// What the Mods page says while a build is being made, `minutes` after it was asked for.
 pub fn building_line(minutes: u64) -> String {
     format!("Building: {minutes} min so far, usually about {USUAL_MINUTES}.")
@@ -341,7 +359,12 @@ mod tests {
             read(r#""state":"ready","size":123"#),
             Ok((key.to_owned(), State::Ready { size: 123 }))
         );
-        assert_eq!(read(r#""state":"queued""#).unwrap().1, State::Queued);
+        let waits = |body: &str| read(body).unwrap().1;
+        assert_eq!(waits(r#""state":"queued""#), State::Queued { ahead: None });
+        assert_eq!(
+            waits(r#""state":"queued","since":"2026-11-24T11:50:00Z","ahead":7"#),
+            State::Queued { ahead: Some(7) }
+        );
         assert_eq!(
             read(r#""state":"building","since":"2026-11-24T11:50:00Z""#)
                 .unwrap()
@@ -457,6 +480,25 @@ mod tests {
             mods_label(&["a".into(), "b".into(), "c".into()]),
             "a, b and c"
         );
+    }
+
+    #[test]
+    fn a_waiting_build_says_whose_builds_it_waits_for() {
+        let said = |ahead| waiting_line(ahead, 4);
+        assert_eq!(
+            said(Some(12)),
+            "In line: 12 other players' builds are ahead of yours (4 min so far)."
+        );
+        assert_eq!(
+            said(Some(1)),
+            "In line: 1 other player's build is ahead of yours (4 min so far)."
+        );
+        assert_eq!(
+            said(Some(0)),
+            "Yours is next: waiting for a free machine (4 min so far)."
+        );
+        // A service that does not say how many (one set up before 1.1.2).
+        assert!(said(None).starts_with("In line for a free machine"));
     }
 
     #[test]

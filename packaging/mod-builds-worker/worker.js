@@ -6,7 +6,7 @@
 // that may start that workflow and nothing else, and does three things for the app:
 //
 //   POST /v1/build            { tag, mods: ["id@version", ...], device }   start (or find) a build
-//   GET  /v1/build/<key>      where that build stands
+//   GET  /v1/build/<key>      where that build stands (waiting: how many builds are ahead of it)
 //   GET  /v1/build/<key>/ipa  the finished build's file (a redirect to GitHub's own short-lived link)
 //
 // A build is named by its key: the release tag and the sorted mods, hashed. The same request from
@@ -211,7 +211,22 @@ async function runOf(api, key, workflow) {
   if (response.status === 404 && workflow === BUILDER) return null;
   if (!response.ok) throw new Error(`GitHub answered ${response.status} for the builds`);
   const { workflow_runs: runs = [] } = await response.json();
-  return runs.find((r) => r.display_title === `mod-build ${key}`) ?? null;
+  const found = runs.find((r) => r.display_title === `mod-build ${key}`) ?? null;
+  if (!found) return null;
+  // The builds ahead of it: players' builds of this workflow asked for before it that are not
+  // finished, waiting or being made. GitHub lends a few machines at a time and takes builds
+  // roughly in the order they were asked for, so this is what a waiting build waits for; the
+  // app says it, and nobody takes the wait for a build that hangs.
+  const asked = Date.parse(found.created_at);
+  const ahead = runs.filter(
+    (r) =>
+      r.id !== found.id &&
+      r.status !== "completed" &&
+      typeof r.display_title === "string" &&
+      r.display_title.startsWith("mod-build ") &&
+      Date.parse(r.created_at) < asked,
+  ).length;
+  return { ...found, ahead };
 }
 
 /// The newest run for this key. The workflow it was started with is remembered for a day
@@ -262,11 +277,10 @@ export async function state(api, kv, key, plan = async () => null) {
   }
   const latest = await run(api, kv, key, plan);
   if (latest && latest.status !== "completed") {
-    return {
-      key,
-      state: latest.status === "in_progress" ? "building" : "queued",
-      since: latest.run_started_at ?? latest.created_at,
-    };
+    const since = latest.run_started_at ?? latest.created_at;
+    if (latest.status === "in_progress") return { key, state: "building", since };
+    // Waiting for a machine: how many builds are ahead of it.
+    return { key, state: "queued", since, ahead: latest.ahead ?? 0 };
   }
   if (latest && latest.conclusion !== "success") {
     const why = await failure(api, latest.id);

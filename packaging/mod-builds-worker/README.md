@@ -42,8 +42,10 @@ itself starts. An app built before it shows no Build button and says it has no b
 
 ## Good to know
 
-- A build takes about half an hour and is kept 90 days. Asking for the same mods again within
-  that time gives the same build at once, to anyone.
+- A build takes about 5 minutes with the mod builder (below) and about half an hour without it.
+  One that waits for a machine is told how many builds are ahead of it, and the app says so.
+- A build is kept 90 days. Asking for the same mods again within that time gives the same build
+  at once, to anyone.
 - The service builds at a release's tag, so it works for apps of a published release (1.1.0 or
   newer), not for test builds made from a branch.
 - Limits: 6 new builds a day for one device, 300 a day for everyone, 24 mods in a build. They are

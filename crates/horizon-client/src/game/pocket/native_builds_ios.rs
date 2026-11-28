@@ -395,10 +395,9 @@ fn follow(shared: Arc<Mutex<Shared>>, service: &'static str, device: String) {
                     }),
                 }
             }
-            Ok((key, State::Queued)) => keyed(
-                &key,
-                format!("Waiting for one of GitHub's Macs ({minutes} min so far)."),
-            ),
+            Ok((key, State::Queued { ahead })) => {
+                keyed(&key, mod_builds::waiting_line(ahead, minutes))
+            }
             Ok((key, State::Building { .. })) => keyed(&key, mod_builds::building_line(minutes)),
             Ok((_, State::Failed { reason })) => {
                 return fail(format!(
