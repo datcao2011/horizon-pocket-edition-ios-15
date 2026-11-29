@@ -147,6 +147,8 @@ pub mod neoforge_mob_maps;
 pub mod net;
 pub mod nether_portal;
 pub mod no_resources;
+// Horizon PE: an older-format mod's settings, kept as files (game/starling/native_compat.rs).
+pub mod old_mod_settings;
 pub mod old_world;
 pub mod osk;
 pub mod patrol;
