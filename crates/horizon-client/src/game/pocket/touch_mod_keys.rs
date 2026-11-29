@@ -36,7 +36,8 @@ impl Game<'_> {
     pub(in crate::game) fn touch_keys_for_mods_frame(&mut self) {
         let sneak = KeyCode::ShiftLeft;
         // A keyboard's own Shift was heard from the window already.
-        let keyboard = self.physical_keys.contains(&sneak) && !self.android_custom_key_held(sneak);
+        let touch = self.android_custom_key_held(sneak);
+        let keyboard = self.physical_keys.contains(&sneak) && !touch;
         if self.screen == Screen::Playing && self.keys.raw(&sneak) && !keyboard {
             self.touch_key_for_mods(sneak, true);
         }

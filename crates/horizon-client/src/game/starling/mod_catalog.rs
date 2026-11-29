@@ -1634,7 +1634,8 @@ impl Game<'_> {
                     .map(|details| details.body)
                     .filter(|body| !body.trim().is_empty())
                     .unwrap_or_else(|| project.summary.clone());
-                let lines = horizon_client::catalog_page::lines(&body);
+                // Horizon PE: with the note of a mod whose author says it is unfinished.
+                let lines = horizon_client::catalog_page::noted_lines(&body);
                 let mut s = worker.lock().unwrap_or_else(PoisonError::into_inner);
                 s.page = Some((project.id, lines));
             });

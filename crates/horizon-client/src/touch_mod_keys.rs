@@ -65,8 +65,8 @@ mod tests {
         assert!(!held.edge(KeyCode::ShiftLeft, true));
         assert!(held.edge(KeyCode::KeyV, true));
         assert!(held.edge(KeyCode::ShiftLeft, false));
-        assert!(!held.edge(KeyCode::ShiftLeft, false), "it was let go of already");
-        assert!(held.edge(KeyCode::ShiftLeft, true), "and can be pressed again");
+        assert!(!held.edge(KeyCode::ShiftLeft, false), "let go of already");
+        assert!(held.edge(KeyCode::ShiftLeft, true), "pressed again");
     }
 
     #[test]
@@ -84,7 +84,7 @@ mod tests {
         }
         let gone = held.let_go(|key| key == KeyCode::KeyV);
         assert_eq!(gone, [KeyCode::ShiftLeft, KeyCode::KeyM]);
-        assert!(held.let_go(|key| key == KeyCode::KeyV).is_empty(), "only once");
+        assert!(held.let_go(|key| key == KeyCode::KeyV).is_empty());
         assert!(!held.edge(KeyCode::KeyV, true), "V is still held");
         assert!(held.edge(KeyCode::KeyM, true), "M can be pressed again");
     }

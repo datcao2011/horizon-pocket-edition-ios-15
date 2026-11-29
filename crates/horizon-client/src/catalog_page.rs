@@ -35,6 +35,67 @@ pub fn row_state(installing: bool, on_shelf: bool, compiled_in: bool) -> RowStat
     }
 }
 
+/// How far a mod is from done, by its own description.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfinished {
+    /// Its author says that nothing of it shows in the game yet.
+    NoEffect,
+    /// Its author lists parts that are not made yet.
+    Parts,
+}
+
+impl Unfinished {
+    /// What the mod's page says above its description.
+    pub fn note(self) -> &'static str {
+        match self {
+            Self::NoEffect => {
+                "Its author says this mod has no effect in the game yet. Building it into your \
+                 app changes nothing you can see or hear."
+            }
+            Self::Parts => {
+                "Its author says parts of this mod are not made yet. Read what is missing in \
+                 its description below before you build it."
+            }
+        }
+    }
+}
+
+/// Whether a mod's own description says it is unfinished. Many of the catalog's mods are the
+/// first parts of large ones, and each says which parts are missing under a heading of its own
+/// ("Not yet ported", "Deviations and gaps", "Degradations", a ticked list with boxes left
+/// empty); a few say that nothing calls their code yet. A player who builds one and sees nothing
+/// change is told so before, in the author's own words below the note.
+pub fn unfinished(description: &str) -> Option<Unfinished> {
+    let text = description.to_lowercase();
+    if text.contains("players see no effect") || text.contains("nothing calls") {
+        return Some(Unfinished::NoEffect);
+    }
+    let heads = [
+        "not yet ported",
+        "not ported yet",
+        "deviations and gaps",
+        "degradations",
+        "tracked gap",
+    ];
+    let parts = text.lines().any(|line| {
+        let line = line.trim_start_matches(|c: char| c == '#' || c == '*' || c.is_whitespace());
+        heads.iter().any(|head| line.starts_with(head)) || line.starts_with("- [ ]")
+    });
+    parts.then_some(Unfinished::Parts)
+}
+
+/// A description's lines with the note of an unfinished mod above them.
+pub fn noted_lines(description: &str) -> Vec<Line> {
+    let mut out = Vec::new();
+    if let Some(unfinished) = unfinished(description) {
+        out.push(Line::Heading("Unfinished".to_owned()));
+        out.push(Line::Text(unfinished.note().to_owned()));
+        out.push(Line::Gap);
+    }
+    out.extend(lines(description));
+    out
+}
+
 /// One block of a description.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -345,6 +406,33 @@ mod tests {
         assert_eq!(found, wanted);
         assert!(lines("").is_empty());
         assert!(lines("\n\n  \n").is_empty());
+    }
+
+    #[test]
+    fn a_mod_says_it_is_unfinished_in_its_authors_own_words() {
+        // The registry's ports, as they are written.
+        let port = "A port.\n\n**Implemented so far**\n\n- A.\n\n**Not yet ported**\n\n- x\n";
+        assert_eq!(unfinished(port), Some(Unfinished::Parts));
+        let gaps = "## Not yet ported / deviations\n- x";
+        assert_eq!(unfinished(gaps), Some(Unfinished::Parts));
+        let slices = "## Status\n- [x] Slice 1\n- [ ] Slice 2";
+        assert_eq!(unfinished(slices), Some(Unfinished::Parts));
+        // Sound Physics Remastered's own words.
+        let silent = "## Degradations\n- Nothing calls the physics yet, so players see no effect.";
+        assert_eq!(unfinished(silent), Some(Unfinished::NoEffect));
+        // A finished mod, and words that only sound alike.
+        let done = "Hold the key to zoom. Not yet ported to Fabric? It is.";
+        assert_eq!(unfinished(done), None);
+        let setting = "Higher values would have no effect and are not offered.";
+        assert_eq!(unfinished(setting), None);
+        assert_eq!(unfinished(""), None);
+
+        let noted = noted_lines(port);
+        assert_eq!(noted[0], head("Unfinished"));
+        assert_eq!(noted[1], text(Unfinished::Parts.note()));
+        assert_eq!(noted[2], Gap);
+        assert_eq!(noted[3..], lines(port)[..]);
+        assert_eq!(noted_lines(done), lines(done));
     }
 
     #[test]
