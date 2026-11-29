@@ -270,6 +270,28 @@ fn ask(service: &str, path: &str, body: Option<&str>) -> Result<(String, State),
     }
 }
 
+/// The number this device counts its builds by, and is known to the service by.
+fn this_device() -> String {
+    mod_builds::device(&horizon_client::logging::private_home().join(DEVICE_FILE))
+}
+
+/// Asks the service to stop the build `key`, on a thread of its own and without waiting for the
+/// answer: the service stops it only if this device started it and no other player waits for
+/// the same build (packaging/mod-builds-worker, `cancel`). Either way the app stops following.
+fn stop_build(service: &'static str, key: String, device: String) {
+    let ask = move || {
+        let url = format!("{service}/v1/build/{key}/cancel");
+        let _ = ureq::post(&url)
+            .timeout(Duration::from_secs(30))
+            .set("User-Agent", "HorizonPE")
+            .set("Content-Type", "application/json")
+            .send_string(&mod_builds::stop_request(&device));
+    };
+    let _ = std::thread::Builder::new()
+        .name("mod build stop".into())
+        .spawn(ask);
+}
+
 /// Whether a refusal is the service's last word (a request it will refuse again), not a
 /// moment's trouble reaching it.
 fn refused_for_good(why: &str) -> bool {
@@ -587,6 +609,19 @@ impl Game<'_> {
                 text(&mut game, format!("It was a build with {mods}."));
                 game.buttons
                     .push(("Dismiss".to_owned(), NativeGameAct::PlayWithout));
+            } else if p.ipa.is_some() && p.dismissed {
+                title(&mut game, "Build put away");
+                text(
+                    &mut game,
+                    format!(
+                        "{name} {of} with {mods} is still on this phone. It goes when you build \
+                         again, or when you delete it."
+                    ),
+                );
+                game.buttons
+                    .push(("Bring it back".to_owned(), NativeGameAct::Restore));
+                game.buttons
+                    .push(("Delete it".to_owned(), NativeGameAct::PlayWithout));
             } else if p.ipa.is_some() {
                 title(&mut game, "Your build is ready");
                 text(&mut game, format!("{name} {of} with {mods}."));
@@ -612,11 +647,12 @@ impl Game<'_> {
                 text(
                     &mut game,
                     "You don't have to wait here. Keep playing, or close the app: the build goes \
-                     on without it, and the game tells you when it is ready."
+                     on without it, and the game tells you when it is ready. Stop the build if \
+                     you no longer want it."
                         .to_owned(),
                 );
                 game.buttons
-                    .push(("Stop following".to_owned(), NativeGameAct::PlayWithout));
+                    .push(("Stop the build".to_owned(), NativeGameAct::PlayWithout));
             }
         }
         let building = pending.as_ref().is_some_and(Pending::under_way);
@@ -739,6 +775,10 @@ impl Game<'_> {
 
     fn refresh_native_game(&mut self) {
         self.settings.mods.native_game = self.native_game();
+        // The Mods page keeps its layout until told that what it reads changed: a build that
+        // moved on while the page was open showed its old line ("Asking for the build...")
+        // until the page was left and opened again.
+        self.ui.options.layout_changed();
     }
 
     /// A catalog mod was turned on or off: the build it needs may be another.
@@ -767,13 +807,39 @@ impl Game<'_> {
             NativeGameAct::Compile => message = self.start_build(),
             NativeGameAct::PlayWithout => {
                 let mut state = shared(&self.native_builds);
-                state.pending = None;
-                state.progress.clear();
-                // The thread that follows it ends now, so another build can be asked for at once.
-                state.nudge = true;
+                // A finished build is put away the first time, its file kept, and can be
+                // brought back (`Pending::dismiss`); anything else is forgotten.
+                let forget = state.pending.as_mut().is_none_or(Pending::dismiss);
                 state.changes += 1;
-                save_pending(None);
-                forget_builds();
+                if forget {
+                    // One still being made is stopped as well, if nobody else waits for it.
+                    let stop = state
+                        .pending
+                        .as_ref()
+                        .filter(|p| p.under_way())
+                        .and_then(|p| p.key.clone());
+                    state.pending = None;
+                    state.progress.clear();
+                    // The thread that follows it ends now, so another build can be asked for at
+                    // once.
+                    state.nudge = true;
+                    save_pending(None);
+                    forget_builds();
+                    drop(state);
+                    if let (Some(key), Some(service)) = (stop, mod_builds::service()) {
+                        stop_build(service, key, this_device());
+                    }
+                } else {
+                    save_pending(state.pending.as_ref());
+                }
+            }
+            NativeGameAct::Restore => {
+                let mut state = shared(&self.native_builds);
+                if let Some(p) = &mut state.pending {
+                    p.dismissed = false;
+                }
+                state.changes += 1;
+                save_pending(state.pending.as_ref());
             }
             NativeGameAct::Install | NativeGameAct::SaveIpa => {
                 let opened = ipa.as_deref().is_some_and(|path| {
@@ -859,6 +925,10 @@ impl Game<'_> {
         }
         let state = shared(&self.native_builds);
         let p = state.pending.as_ref()?;
+        // A finished build put away says nothing here: the Mods page has it.
+        if p.dismissed {
+            return None;
+        }
         let text = if p.failed.is_some() {
             "Mods build failed"
         } else if p.ipa.is_some() {
@@ -929,9 +999,17 @@ impl Game<'_> {
             {
                 p.ipa = None;
             }
+            // One put away whose file went is gone with it: nothing is fetched again for it.
+            if pending
+                .as_ref()
+                .is_some_and(|p| p.dismissed && p.ipa.is_none())
+            {
+                pending = None;
+                save_pending(None);
+            }
             // A build that waits to be installed says so again at each start. One under way is
             // followed again just below, as any that nothing follows.
-            let waiting = pending.as_ref().is_some_and(|p| p.ipa.is_some());
+            let waiting = pending.as_ref().is_some_and(Pending::waiting);
             let mut state = shared(&self.native_builds);
             state.pending = pending;
             state.following = false;

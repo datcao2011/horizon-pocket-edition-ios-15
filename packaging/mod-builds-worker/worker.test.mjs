@@ -47,6 +47,7 @@ function github({
   builder = null,
   builderRuns = null,
   builderDispatch = 204,
+  stop = 202,
 } = {}) {
   const asked = [];
   const lists = [];
@@ -90,6 +91,10 @@ function github({
     if (/\/runs\/\d+\/rerun-failed-jobs$/.test(pathname)) {
       assert.equal(init.method, "POST");
       return new Response(null, { status: rerun });
+    }
+    if (/\/runs\/\d+\/cancel$/.test(pathname)) {
+      assert.equal(init.method, "POST");
+      return new Response(null, { status: stop });
     }
     const job = /\/runs\/(\d+)\/jobs$/.exec(pathname);
     if (job) return Response.json({ jobs: jobs[job[1]] ?? [] });
@@ -627,6 +632,77 @@ test("a waiting build says how many builds are ahead of it", async () => {
   const own = github({ runs: [mine, other(19, "queued", "2026-11-24T11:49:00Z")] });
   const old = await handle(get(`/v1/build/${key}`), env(), own.fetcher, NOW);
   assert.equal((await old.json()).ahead, 1);
+});
+
+test("the player who started a build can stop it, while nobody else waits for it", async () => {
+  const key = await buildKey(TAG, MODS);
+  const OTHER = "fedcba9876543210fedcba9876543210";
+  const stopping = (device = DEVICE) =>
+    new Request(`https://builds.example/v1/build/${key}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ device }),
+    });
+  const waiting = {
+    id: 30,
+    display_title: `mod-build ${key}`,
+    status: "queued",
+    created_at: "2026-11-24T11:50:00Z",
+  };
+  const stops = (g) => g.asked.filter((a) => a.pathname.endsWith("/cancel"));
+  // Asked for by this device: the builder is started, and who started it is remembered.
+  const e = env();
+  const fresh = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [] });
+  assert.equal((await handle(asking(MODS), e, fresh.fetcher, NOW)).status, 202);
+  assert.equal(e.LIMITS.map.get(`o:${key}`), DEVICE);
+  // Another device may not stop it, nor one that names no device.
+  const line = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [waiting] });
+  const theirs = await handle(stopping(OTHER), e, line.fetcher, NOW);
+  assert.equal((await theirs.json()).stopped, false);
+  assert.equal((await handle(stopping("me"), e, line.fetcher, NOW)).status, 400);
+  assert.equal(stops(line).length, 0);
+  // The one who started it may: GitHub is asked to cancel that run, once.
+  const mine = await handle(stopping(), e, line.fetcher, NOW);
+  assert.deepEqual(await mine.json(), { key, stopped: true });
+  assert.equal(stops(line).length, 1);
+  assert.ok(stops(line)[0].pathname.endsWith("/runs/30/cancel"));
+  // Stopped, it is as if never asked for: the same mods can be built again at once.
+  const stopped = { ...waiting, status: "completed", conclusion: "cancelled" };
+  const after = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [stopped] });
+  const gone = await handle(get(`/v1/build/${key}`), e, after.fetcher, NOW);
+  assert.deepEqual(await gone.json(), { key, state: "none" });
+  const again = await handle(asking(MODS), e, after.fetcher, NOW);
+  assert.equal(again.status, 202);
+  assert.equal(posts(after.asked).filter((a) => a.pathname.endsWith("/dispatches")).length, 1);
+  // A run someone else cancelled (by hand, on GitHub) still says it failed.
+  const byHand = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [stopped] });
+  const failed = await handle(get(`/v1/build/${key}`), env(), byHand.fetcher, NOW);
+  assert.equal((await failed.json()).state, "failed");
+
+  // Once another player asks for the same build, it is theirs too: nobody stops it.
+  const two = env();
+  const begun = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [] });
+  await handle(asking(MODS), two, begun.fetcher, NOW);
+  const shared = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [waiting] });
+  const second = await handle(asking(MODS, { device: OTHER }), two, shared.fetcher, NOW);
+  assert.equal((await second.json()).state, "queued");
+  const kept = await handle(stopping(), two, shared.fetcher, NOW);
+  assert.equal((await kept.json()).stopped, false);
+  assert.equal(stops(shared).length, 0);
+  // The one who started it asking again does not make it shared.
+  const one = env();
+  await handle(asking(MODS), one, begun.fetcher, NOW);
+  await handle(asking(MODS), one, shared.fetcher, NOW);
+  assert.equal((await (await handle(stopping(), one, shared.fetcher, NOW)).json()).stopped, true);
+
+  // A build that has ended, or that nobody here started, is left alone; so is a wrong method.
+  const done = { ...waiting, status: "completed", conclusion: "success" };
+  const over = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [done] });
+  const late = env();
+  await handle(asking(MODS), late, begun.fetcher, NOW);
+  assert.equal((await (await handle(stopping(), late, over.fetcher, NOW)).json()).stopped, false);
+  assert.equal((await (await handle(stopping(), env(), line.fetcher, NOW)).json()).stopped, false);
+  assert.equal((await handle(get(`/v1/build/${key}/cancel`), e, line.fetcher, NOW)).status, 405);
+  assert.equal(stops(over).length, 0);
 });
 
 test("a build GitHub had no machine for is started again in the builder too", async () => {

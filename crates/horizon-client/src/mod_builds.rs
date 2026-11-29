@@ -160,6 +160,12 @@ pub fn request(tag: &str, mods: &[String], device: &str) -> String {
     serde_json::json!({ "tag": tag, "mods": mods, "device": device }).to_string()
 }
 
+/// The body of the request to stop a build this device started (`/v1/build/<key>/cancel`): the
+/// service stops it only while no other player waits for the same build.
+pub fn stop_request(device: &str) -> String {
+    serde_json::json!({ "device": device }).to_string()
+}
+
 /// Where a build stands, as the service says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
@@ -262,12 +268,32 @@ pub struct Pending {
     pub ipa: Option<String>,
     #[serde(default)]
     pub failed: Option<String>,
+    /// Finished, and put away with Dismiss: its file is kept and it can be brought back.
+    #[serde(default)]
+    pub dismissed: bool,
 }
 
 impl Pending {
     /// Still being built or fetched.
     pub fn under_way(&self) -> bool {
         self.failed.is_none() && self.ipa.is_none()
+    }
+
+    /// Finished and waiting to be installed: said on the title screen and at each start.
+    pub fn waiting(&self) -> bool {
+        self.ipa.is_some() && !self.dismissed
+    }
+
+    /// Dismiss, on the build's card: true when the build is to be forgotten. A finished build
+    /// is only put away the first time, its file kept, so a Dismiss tapped by mistake is undone
+    /// (the player has no other way to the file). One that failed or is still being made, and a
+    /// finished one dismissed again, is forgotten.
+    pub fn dismiss(&mut self) -> bool {
+        if self.ipa.is_some() && !self.dismissed {
+            self.dismissed = true;
+            return false;
+        }
+        true
     }
 }
 
@@ -480,6 +506,38 @@ mod tests {
             mods_label(&["a".into(), "b".into(), "c".into()]),
             "a, b and c"
         );
+    }
+
+    #[test]
+    fn a_finished_build_dismissed_by_mistake_comes_back() {
+        let mut ready = Pending {
+            ipa: Some("/builds/HorizonPE-mods.ipa".into()),
+            ..Pending::default()
+        };
+        assert!(ready.waiting());
+        // The first Dismiss puts it away: the file and the record stay.
+        assert!(!ready.dismiss());
+        assert!(ready.dismissed && ready.ipa.is_some() && !ready.waiting());
+        // Kept between starts, and brought back.
+        let text = serde_json::to_string(&ready).unwrap();
+        let mut back: Pending = serde_json::from_str(&text).unwrap();
+        assert!(back.dismissed);
+        back.dismissed = false;
+        assert!(back.waiting());
+        // Dismissed again while put away, it is forgotten.
+        assert!(!back.dismiss());
+        assert!(back.dismiss());
+        // A build that failed or is still being made has no file to keep.
+        assert!(Pending::default().dismiss());
+        let mut failed = Pending {
+            failed: Some("The build failed.".into()),
+            ..Pending::default()
+        };
+        assert!(failed.dismiss());
+        // A record written before this (1.1.1's) reads as not put away.
+        let old: Pending = serde_json::from_str(r#"{"tag":"v1.1.1","mods":[],"asked":1}"#).unwrap();
+        assert!(!old.dismissed);
+        assert_eq!(stop_request("abc"), r#"{"device":"abc"}"#);
     }
 
     #[test]
