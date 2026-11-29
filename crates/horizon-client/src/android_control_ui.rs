@@ -90,6 +90,9 @@ pub struct TouchUi {
     latched_modifiers: std::collections::HashSet<KeyCode>,
     relative: Option<RelativeTouch>,
     relative_click: Option<bool>,
+    /// Horizon PE: the second finger beside the virtual mouse's own, and where it last was
+    /// down the screen (`relative_scroll`).
+    relative_second: Option<(u64, f32)>,
     pub keyboard: Option<Keyboard>,
     gesture: Option<(u64, [f32; 2], [f32; 2], bool)>,
     pointer_drag: Option<u64>,
@@ -154,6 +157,7 @@ impl Default for TouchUi {
             latched_modifiers: std::collections::HashSet::new(),
             relative: None,
             relative_click: None,
+            relative_second: None,
             keyboard: None,
             gesture: None,
             pointer_drag: None,
@@ -881,6 +885,7 @@ impl TouchUi {
         self.slider_pending = None;
         self.relative = None;
         self.relative_click = None;
+        self.relative_second = None;
         self.slider_gesture = None;
         self.sensitivity_dragging = false;
         self.pointer_size_dragging = false;
@@ -892,6 +897,39 @@ impl TouchUi {
     pub fn cancel_relative(&mut self) {
         self.relative = None;
         self.relative_click = None;
+        self.relative_second = None;
+    }
+    /// Horizon PE: a second finger beside the virtual mouse's own. Two fingers moved together
+    /// scroll what the pointer is on, as on a trackpad: the pointer stays where it is while
+    /// both are down, and lifting either clicks nothing. How far `id` moved down the screen
+    /// since its last event, when it is that second finger; None when it is the pointer's own
+    /// finger, or no finger holds the pointer.
+    pub fn relative_scroll(&mut self, id: u64, point: [f32; 2], phase: TouchPhase) -> Option<f32> {
+        let owner = self.relative.as_ref()?.id;
+        if id == owner {
+            return None;
+        }
+        match phase {
+            TouchPhase::Started => {
+                self.relative_second = Some((id, point[1]));
+                Some(0.0)
+            }
+            TouchPhase::Moved => {
+                let (second, last) = self.relative_second.as_mut()?;
+                if *second != id {
+                    return Some(0.0);
+                }
+                let moved = point[1] - *last;
+                *last = point[1];
+                Some(moved)
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                if self.relative_second.is_some_and(|(second, _)| second == id) {
+                    self.relative_second = None;
+                }
+                Some(0.0)
+            }
+        }
     }
     pub fn owns_relative(&self, id: u64) -> bool {
         self.relative.as_ref().is_some_and(|t| t.id == id)
@@ -924,6 +962,8 @@ impl TouchUi {
             1.0
         };
         if phase == TouchPhase::Started && self.relative.is_none() {
+            // Horizon PE: a new pointer finger has no second finger beside it yet.
+            self.relative_second = None;
             self.relative = Some(RelativeTouch {
                 id,
                 origin: point,
@@ -934,9 +974,22 @@ impl TouchUi {
                 right_sent: false,
             });
         }
+        let scrolling = self.relative_second.is_some();
         let Some(touch) = self.relative.as_mut().filter(|t| t.id == id) else {
             return cursor;
         };
+        // Horizon PE: while a second finger scrolls (`relative_scroll`) the pointer stays, and
+        // this touch is no click any more.
+        if scrolling {
+            touch.dragged = true;
+            touch.last = point;
+            touch.cursor = cursor;
+            if phase == TouchPhase::Ended {
+                self.relative = None;
+                self.relative_second = None;
+            }
+            return cursor;
+        }
         if (touch.cursor[0] - cursor[0]).abs() > 1.0 || (touch.cursor[1] - cursor[1]).abs() > 1.0 {
             touch.cursor = cursor;
         }
@@ -9092,6 +9145,36 @@ mod tests {
         assert_eq!(p, [120.0, 70.0]);
         ui.relative_touch(1, [310.0, 195.0], TouchPhase::Ended, p, size, 2.0, true);
         assert_eq!(ui.relative_click(true), None);
+    }
+    #[test]
+    fn virtual_mouse_scrolls_with_a_second_finger_and_the_pointer_stays() {
+        use TouchPhase::{Ended, Moved, Started};
+        let mut ui = TouchUi::default();
+        let cursor = [100.0, 80.0];
+        let size = [400.0, 240.0];
+        let pointer = |ui: &mut TouchUi, y: f32, phase| {
+            ui.relative_touch(1, [300.0, y], phase, cursor, size, 1.0, true)
+        };
+        let second = |ui: &mut TouchUi, y: f32, phase| ui.relative_scroll(2, [340.0, y], phase);
+        // One finger is the pointer's: it scrolls nothing, and moves the pointer.
+        assert_eq!(ui.relative_scroll(1, [300.0, 200.0], Started), None);
+        pointer(&mut ui, 200.0, Started);
+        assert_eq!(ui.relative_scroll(1, [300.0, 205.0], Moved), None);
+        assert_eq!(pointer(&mut ui, 205.0, Moved), [100.0, 85.0]);
+        // A second finger lands and both move down 30: that scrolls 30, and the pointer stays.
+        assert_eq!(second(&mut ui, 200.0, Started), Some(0.0));
+        assert_eq!(pointer(&mut ui, 235.0, Moved), cursor);
+        assert_eq!(second(&mut ui, 230.0, Moved), Some(30.0));
+        assert_eq!(second(&mut ui, 220.0, Moved), Some(-10.0));
+        // Lifting either finger clicks nothing.
+        assert_eq!(second(&mut ui, 220.0, Ended), Some(0.0));
+        pointer(&mut ui, 235.0, Ended);
+        assert_eq!(ui.relative_click(true), None);
+        // The next finger alone is the pointer's again, and a tap of it clicks.
+        assert_eq!(ui.relative_scroll(3, [300.0, 200.0], Started), None);
+        ui.relative_touch(3, [300.0, 200.0], Started, cursor, size, 1.0, true);
+        ui.relative_touch(3, [300.0, 200.0], Ended, cursor, size, 1.0, true);
+        assert_eq!(ui.relative_click(true), Some(false));
     }
     #[test]
     fn virtual_mouse_tap_hold_cancel_and_click_preference() {

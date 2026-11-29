@@ -2349,9 +2349,41 @@ impl Game<'_> {
         let Some(b) = self.gui_batch() else {
             return;
         };
+        // Horizon PE: a second finger beside the pointer's scrolls what the pointer is on (two
+        // fingers moved together, as on a trackpad); the virtual mouse had no way to scroll.
+        // Its steps are the direct touch's: 18 GUI pixels a wheel step.
+        let at = [t.location.x as f32 / b.scale, t.location.y as f32 / b.scale];
+        if let Some(moved) = self.mobile.ui.relative_scroll(t.id, at, t.phase) {
+            let steps = moved / 18.0;
+            if steps == 0.0 {
+                return;
+            }
+            if self.screen == Screen::Options {
+                let size = (b.width, b.height);
+                self.ui
+                    .options
+                    .scroll_at(&self.settings, size, self.cursor, steps);
+                return;
+            }
+            let sensitivity = self.settings.mouse_wheel_sensitivity.max(0.01);
+            self.handle_window_event(
+                events,
+                id,
+                WindowEvent::MouseWheel {
+                    device_id: t.device_id,
+                    delta: MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(
+                        0.,
+                        f64::from(steps * 30. / sensitivity),
+                    )),
+                    phase: TouchPhase::Moved,
+                },
+                InputOrigin::User,
+            );
+            return;
+        }
         let position = self.mobile.ui.relative_touch(
             t.id,
-            [t.location.x as f32 / b.scale, t.location.y as f32 / b.scale],
+            at,
             t.phase,
             [self.cursor.0, self.cursor.1],
             [b.width, b.height],
@@ -2369,6 +2401,11 @@ impl Game<'_> {
             InputOrigin::User,
         );
         if t.phase == TouchPhase::Ended {
+            // Horizon PE: in the chat a tap decides the keyboard with the virtual mouse too, by
+            // where the finger tapped: off the chat's line puts it away, as without the mouse.
+            if self.screen == Screen::Chat {
+                self.keyboard_after_tap(t, [t.location.x as f32, t.location.y as f32]);
+            }
             self.android_virtual_mouse_clicks(events);
         }
     }

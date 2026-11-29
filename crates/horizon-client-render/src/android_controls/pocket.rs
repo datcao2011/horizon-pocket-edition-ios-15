@@ -6,14 +6,28 @@ use std::time::{Duration, Instant};
 /// What a held Attack button finds under the crosshair.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldTarget {
-    /// A hostile creature: a hold hits it without being asked twice.
+    /// A hostile creature, or another player: a hold hits it without being asked twice.
     Monster(i32),
-    /// Any other creature, a player included: hit only by the press that began on it.
+    /// Any other creature: hit only by the press that began on it.
     Living(i32),
     /// Something that is not alive (a boat, a frame): a press each.
     Thing,
     Block,
     Nothing,
+}
+
+impl HoldTarget {
+    /// The creature `id` under the crosshair: `enemy` when it is hostile, `player` when it is
+    /// another player. A hold fights a player as it fights a monster: in a fight the other
+    /// player moves, and a press that had to begin on them hardly ever did, so a held Attack
+    /// that swept over them hit nothing.
+    pub fn creature(id: i32, enemy: bool, player: bool) -> Self {
+        if enemy || player {
+            Self::Monster(id)
+        } else {
+            Self::Living(id)
+        }
+    }
 }
 
 /// A press this short that found nothing to act on still swings once, as a click does.
@@ -35,9 +49,9 @@ pub struct HoldStep {
 /// A mouse's held button mines and hits once. A thumb that holds the button to steer with it
 /// wants the hit again when the weapon has recharged, and nothing it did not mean:
 /// - on a block it mines, until this hold has hit a creature (a fight breaks no blocks);
-/// - on a monster it hits each time the weapon has recharged;
+/// - on a monster, and on another player, it hits each time the weapon has recharged;
 /// - on any other creature it hits only if the press began on it, so nothing that walks in
-///   front (a villager, a pet, another player) is hit by a hold that was mining;
+///   front (a villager, a pet) is hit by a hold that was mining;
 /// - on a thing that is not alive only the press itself hits;
 /// - on nothing it does nothing: a swing at air would reset the recharge. A press shorter
 ///   than [`AIR_TAP`] that found nothing still swings once when lifted, as a click.
@@ -496,6 +510,21 @@ mod tests {
         assert_eq!(p.down(800, Monster(3), true), HIT);
         p.up(900);
         assert_eq!(p.down(1000, Block, true), MINE, "the next press mines");
+    }
+
+    #[test]
+    fn a_hold_fights_another_player_as_it_fights_a_monster() {
+        assert_eq!(HoldTarget::creature(7, true, false), Monster(7));
+        assert_eq!(HoldTarget::creature(7, false, true), Monster(7));
+        assert_eq!(HoldTarget::creature(7, false, false), Living(7));
+        // The crosshair comes onto a player while Attack is held: hit, and again once the
+        // weapon has recharged, without lifting the finger.
+        let player = HoldTarget::creature(7, false, true);
+        let mut p = Press::new();
+        assert_eq!(p.down(0, Nothing, true), IDLE);
+        assert_eq!(p.down(300, player, true), HIT);
+        assert_eq!(p.down(400, player, false), IDLE, "not recharged");
+        assert_eq!(p.down(900, player, true), HIT);
     }
 
     #[test]
