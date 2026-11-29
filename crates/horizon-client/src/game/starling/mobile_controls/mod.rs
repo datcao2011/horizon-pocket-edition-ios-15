@@ -364,6 +364,8 @@ impl Game<'_> {
             0.
         };
         self.android_poll_keyboard();
+        // Horizon PE: the mods hear the keys the touch controls hold (pocket/touch_mod_keys.rs).
+        self.touch_keys_for_mods_frame();
         let now = Instant::now();
         let dt = self
             .mobile
@@ -1074,6 +1076,8 @@ impl Game<'_> {
             if mapping == "key.sneak" || mapping == "key.sprint" {
                 let slot = usize::from(mapping == "key.sprint");
                 let key = [KeyCode::ShiftLeft, KeyCode::ControlLeft][slot];
+                // Horizon PE: and the mods hear it (pocket/touch_mod_keys.rs).
+                self.touch_key_for_mods(key, down);
                 if down {
                     self.mobile.custom_keys.insert(key);
                     self.physical_keys.insert(key);
@@ -1195,6 +1199,8 @@ impl Game<'_> {
             return;
         }
         self.native_panel_key_event(key, down, false);
+        // Horizon PE: and the mods made with the mod API (pocket/touch_mod_keys.rs).
+        self.touch_key_for_mods(key, down);
         if self.screen == Screen::Options {
             if down {
                 let _ = self.options_key(key, None);

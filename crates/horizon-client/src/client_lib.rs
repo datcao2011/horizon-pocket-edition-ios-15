@@ -212,6 +212,8 @@ pub mod ticket_levels;
 pub mod title;
 pub mod toasts;
 pub mod touch;
+// Horizon PE: the keys the touch buttons hold for the mods (game/pocket/touch_mod_keys.rs).
+pub mod touch_mod_keys;
 // Horizon PE: what takes an iPhone keyboard's characters first (game/runtime/control.rs).
 pub mod typed_text;
 pub mod ui_theme;

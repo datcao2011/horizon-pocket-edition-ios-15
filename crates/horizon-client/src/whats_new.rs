@@ -92,6 +92,7 @@ const NOTES: &[Notes] = &[
             "You can type in the forms a server shows you, such as a login.",
             "Hold Attack keeps hitting other players, as it does monsters.",
             "Mods keep their settings when you close the game.",
+            "A mod's key works from the touch buttons: VeinSweep mines a vein while you sneak.",
             "The Mods page follows a build as it goes, and a dismissed build comes back.",
         ],
         // 1.1.1 and 1.1.0 came out days before: their news is said again, the newer first,
