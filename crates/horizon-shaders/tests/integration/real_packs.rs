@@ -172,8 +172,14 @@ fn real_packs_read() {
                     attributes: vec![("mc_Entity".into(), "vec4(-1.0)".into())],
                     ..Default::default()
                 };
+                // Horizon PE: terrain's own inputs, as the game's (`PackAtlas::terrain_inputs`)
+                // also give `mc_chunkFade`, which a pack reads behind IRIS_FEATURE_FADE_VARIABLE
+                // (Complementary's terrain and water). Only terrain's: the game gives it nowhere
+                // else.
+                let mut land = terrain.clone();
+                land.attributes.push(("mc_chunkFade".into(), "1.0".into()));
                 let inputs = horizon_shaders::GameInputs {
-                terrain: Some(terrain.clone()),
+                terrain: Some(land.clone()),
                 sky: Some(terrain.clone()),
                 celestial: Some(terrain.clone()),
                 entities: Some(terrain.clone()),
@@ -187,22 +193,22 @@ fn real_packs_read() {
                     ..terrain.clone()
                 }),
                 // As the game's (`pack_atlas::game_terrain`): solid, then cutout terrain.
-                terrain_parts: Some([terrain.clone(), terrain.clone()]),
+                terrain_parts: Some([land.clone(), land.clone()]),
                 // And both in one pass.
                 terrain_one_pass: Some(horizon_shaders::GbuffersInputs {
                     parts: Some(horizon_shaders::Parts {
                         solid: "hz_v_pos.x > 0.0".into(),
                         cutout_alpha_test: None,
                     }),
-                    ..terrain.clone()
+                    ..land.clone()
                 }),
                 terrain_geometry: Some(horizon_shaders::GeometryInputs {
                     inputs: horizon_shaders::GbuffersInputs {
                         declarations: format!(
                             "layout(set = 3, binding = 1) readonly buffer HzVertices {{ uint hz_vertices[]; }};\n{}",
-                            terrain.declarations
+                            land.declarations
                         ),
-                        ..terrain.clone()
+                        ..land.clone()
                     },
                     pull: "        hz_v_pos = uintBitsToFloat(uvec3(hz_vertices[hz_vertex_index * 6u], \
                            hz_vertices[hz_vertex_index * 6u + 1u], hz_vertices[hz_vertex_index * 6u + 2u]));\n"
@@ -357,7 +363,10 @@ fn photon_plants_move_from_the_players_eye() {
         }
     }
     println!("{including} programs of Photon's move plants from the player's eye");
-    assert!(including > 0, "no program of Photon's includes displacement.glsl");
+    assert!(
+        including > 0,
+        "no program of Photon's includes displacement.glsl"
+    );
 }
 
 /// Every module of `post` through the shader writers wgpu uses (SPIR-V for Vulkan, HLSL for
