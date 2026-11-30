@@ -79,7 +79,8 @@ const EARLIER_1_1_0: Earlier = Earlier {
 const NOTES: &[Notes] = &[
     Notes {
         version: "1.1.2",
-        // Nothing changed about the controls: 1.1.1's part below says how they are played.
+        // The controls are played as 1.1.1's part below says: 1.1.2 adds options and the buttons
+        // a zoom or waypoint mod brings, nothing a player must learn.
         controls: &[],
         new: &[
             "A build with your mods now takes about 5 minutes, not 30 to 60.",

@@ -396,11 +396,21 @@ impl Game<'_> {
             .chain(self.offhand.as_ref())
             .any(|s| self.blocks_attacks(s).is_some());
         let breaking = self.touch_mining_progress();
+        // The mods' buttons (game/pocket/mod_keys.rs): in the editor while a mod they are for is
+        // in the app, and there while one is on.
+        use super::mod_keys::{ADD_WAYPOINT, ZOOM};
+        let zoom_mod = (self.mod_button_built(&ZOOM), self.mod_button_ready(&ZOOM));
+        let waypoint_mod = (
+            self.mod_button_built(&ADD_WAYPOINT),
+            self.mod_button_ready(&ADD_WAYPOINT),
+        );
         let (hotbar_surface, hotbar_area, hotbar_gui, hotbar_per_mm) = self.big_hotbar_room(shown);
         if in_menu {
             self.mobile.hotbar.cancel();
         }
         let tc = &mut self.mobile.controls;
+        (tc.zoom_in_app, tc.zoom_available) = zoom_mod;
+        (tc.waypoints_in_app, tc.waypoints_available) = waypoint_mod;
         tc.auxiliary_only = self.settings.keypad.enabled;
         tc.shield_available = shield_available;
         tc.context_use = tc.settings.contextual_interact && context_use;
@@ -462,6 +472,10 @@ impl Game<'_> {
         let perspective = std::mem::take(&mut tc.perspective_requested);
         let debug = std::mem::take(&mut tc.debug_requested);
         let settings = std::mem::take(&mut tc.settings_requested);
+        let waypoints = std::mem::take(&mut tc.waypoints_requested);
+        let add_waypoint = std::mem::take(&mut tc.add_waypoint_requested);
+        // Zoomed while the button says so (tapped on, or a finger on it), in play.
+        let zoom = tc.zoom_held() && !in_menu && !editing && self.focused;
         if let Some(held_use) = tap {
             // Horizon PE: and with "Hitbox size" the creature the tap just misses.
             if self.attack_finds_entity() && self.using.is_none() && self.screen == Screen::Playing
@@ -489,6 +503,13 @@ impl Game<'_> {
         if debug {
             self.debug_key(KeyCode::F3, KeyAction::Press);
             self.debug_key(KeyCode::F3, KeyAction::Release);
+        }
+        self.mod_key_hold("touch", &ZOOM, zoom);
+        if waypoints && !in_menu {
+            self.mod_key_tap(&super::mod_keys::WAYPOINTS);
+        }
+        if add_waypoint && !in_menu {
+            self.mod_key_tap(&ADD_WAYPOINT);
         }
         if settings {
             self.mobile.ui.floating_menu = false;
