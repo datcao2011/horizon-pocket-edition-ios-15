@@ -218,9 +218,17 @@ fn kind_tag(card: &Catalog, project: &Project) -> Option<(&'static str, u32, u32
     Some(if let Some(older) = older_of(project) {
         // The build time, said on the row: the whole difference an older mod makes.
         if older.full {
-            (horizon_client::mod_builds::OLDER_FULL_TAG, color::DANGER, color::WHITE)
+            (
+                horizon_client::mod_builds::OLDER_FULL_TAG,
+                color::DANGER,
+                color::WHITE,
+            )
         } else {
-            (horizon_client::mod_builds::OLDER_TAG, color::MUTED, color::WHITE)
+            (
+                horizon_client::mod_builds::OLDER_TAG,
+                color::MUTED,
+                color::WHITE,
+            )
         }
     } else if starling_catalog::is_native_mod(project) {
         ("NATIVE", color::ACCENT, color::ON_ACCENT)
