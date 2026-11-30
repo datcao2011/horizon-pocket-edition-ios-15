@@ -166,9 +166,12 @@ export function olderVersion(mods, olderMods) {
   return null;
 }
 
-/// What the repository says the mod builder builds: { ref, tags }, the branch it runs on and the
-/// releases it builds. Null when it says nothing (no file, or one that does not read): then no
-/// build is the builder's. A file that can't be fetched this once leaves what was known.
+/// What the repository says the mod builder builds: { ref, tags, fromTag }, the branch it runs on,
+/// the releases it builds, and those of them it runs from the release's own tag instead (a
+/// release newer than the branch's builder, which only that release's builder knows how to
+/// build: 1.1.2's older-format mods while main is 1.1.1's). Null when it says nothing (no file,
+/// or one that does not read): then no build is the builder's. A file that can't be fetched this
+/// once leaves what was known.
 async function builder(repo, fetcher, now) {
   const known = builderPlans.get(repo);
   if (known && now - known.at < BUILDER_FRESH_MS) return known.plan;
@@ -185,15 +188,18 @@ async function builder(repo, fetcher, now) {
     if (!response.ok) return known?.plan ?? null;
     const said = await response.json();
     const tags = Array.isArray(said?.tags) ? said.tags : null;
+    const fromTag = said?.from_tag === undefined ? [] : said.from_tag;
     if (
       typeof said?.ref !== "string" ||
       !BRANCH.test(said.ref) ||
       !tags ||
-      !tags.every((tag) => typeof tag === "string" && TAG.test(tag))
+      !tags.every((tag) => typeof tag === "string" && TAG.test(tag)) ||
+      !Array.isArray(fromTag) ||
+      !fromTag.every((tag) => tags.includes(tag))
     ) {
       return keep(null);
     }
-    return keep({ ref: said.ref, tags: new Set(tags) });
+    return keep({ ref: said.ref, tags: new Set(tags), fromTag: new Set(fromTag) });
   } catch {
     return known?.plan ?? null;
   }
@@ -460,7 +466,8 @@ async function start(request, env, s, api, fetcher, now) {
   let by = "o";
   let asked = null;
   if (fast?.tags.has(tag) && !whole) {
-    asked = await post(BUILDER, { ref: fast.ref, inputs: { tag, mods, key, serve: "true" } });
+    const ref = fast.fromTag.has(tag) ? tag : fast.ref;
+    asked = await post(BUILDER, { ref, inputs: { tag, mods, key, serve: "true" } });
     if (asked.ok) by = "b";
     // The builder can't be started: the release builds itself, as before.
     else asked = null;

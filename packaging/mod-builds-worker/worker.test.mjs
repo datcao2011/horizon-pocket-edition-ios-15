@@ -567,6 +567,52 @@ test("a release the builder builds is started with it, on its branch, as a playe
   assert.equal(JSON.parse(last.body).ref, "v1.0.0");
 });
 
+test("a release newer than the branch's builder is built by the builder at its own tag", async () => {
+  const { fetcher, asked } = github({
+    builder: { ref: "main", tags: ["v1.1.1", TAG], from_tag: [TAG] },
+    builderRuns: [],
+  });
+  const e = env();
+  const response = await handle(asking(), e, fetcher, NOW);
+  assert.equal(response.status, 202);
+  const { key } = await response.json();
+  const started = posts(asked);
+  assert.equal(started.length, 1);
+  assert.ok(started[0].pathname.endsWith(`/workflows/${BUILDER}/dispatches`));
+  assert.deepEqual(JSON.parse(started[0].body), {
+    ref: TAG,
+    inputs: { tag: TAG, mods: MODS.join(","), key, serve: "true" },
+  });
+  assert.equal(e.LIMITS.map.get(`w:${key}`), "b");
+  // A release the builder builds on its branch: there, as before.
+  const other = await handle(
+    post({ tag: "v1.1.1", mods: MODS, device: DEVICE }),
+    e,
+    fetcher,
+    NOW + 6000,
+  );
+  assert.equal(other.status, 202);
+  const last = posts(asked).at(-1);
+  assert.ok(last.pathname.endsWith(`/workflows/${BUILDER}/dispatches`));
+  assert.equal(JSON.parse(last.body).ref, "main");
+});
+
+test("a builder's word naming a release it does not build, or no list, is not taken", async () => {
+  for (const builder of [
+    { ref: "main", tags: ["v1.1.1"], from_tag: [TAG] },
+    { ref: "main", tags: [TAG], from_tag: TAG },
+  ]) {
+    const { fetcher, asked } = github({ builder, builderRuns: [] });
+    const response = await handle(asking(), env(), fetcher, NOW);
+    assert.equal(response.status, 202);
+    // As without the builder's word: the release's own workflow, at its tag.
+    const started = posts(asked);
+    assert.equal(started.length, 1);
+    assert.ok(started[0].pathname.endsWith(`/workflows/${WORKFLOW}/dispatches`));
+    assert.equal(JSON.parse(started[0].body).ref, TAG);
+  }
+});
+
 test("the builder's word is read again after a while, and kept when it can't be read", async () => {
   const on = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [] });
   const e = env();

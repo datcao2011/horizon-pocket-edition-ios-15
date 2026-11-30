@@ -94,6 +94,9 @@ Which one builds a release is the repository's own word: the file
 ```
 
 - `ref`: the branch `mod-builder.yml` is run on. `tags`: the releases it builds.
+- `from_tag` (if there is one): those of `tags` whose builds run `mod-builder.yml` from the
+  release's own tag instead of `ref`, for a release newer than the branch's builder (the next
+  version, tried before it is on main). Each must be in `tags`, or the file does not read.
 - No file, a file that does not read, or a release it does not name: `mod-build.yml`, as before.
 - The service reads the file at most every two minutes. Take a tag out (or delete the file) and
   the builder is off for it within minutes; builds already under way finish.
