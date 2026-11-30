@@ -118,6 +118,13 @@
    "enderliker"
   ]
  ],
+ "https://github.com/hhhhsffd/viahorizon": [
+  "ViaHorizon: choose the Minecraft server version when playing with Horizon. Unofficial native Rust port.",
+  "GPL-3.0",
+  [
+   "hhhhsffd"
+  ]
+ ],
  "https://github.com/levzzz5154/horizon-veinminer": [
   "Native server-side vein mining port for a pinned Horizon build",
   "MIT",

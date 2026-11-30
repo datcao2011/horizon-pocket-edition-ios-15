@@ -771,6 +771,30 @@
    ]
   },
   {
+   "id": "viahorizon",
+   "kind": "native-mod",
+   "name": "ViaHorizon",
+   "summary": "ViaHorizon: choose the Minecraft server version when playing with Horizon. Unofficial native Rust port.",
+   "authors": [
+    "hhhhsffd"
+   ],
+   "license": "GPL-3.0",
+   "source": "https://github.com/hhhhsffd/viahorizon",
+   "versions": [
+    {
+     "version": "0.8.8-dev",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "viahorizon-0.8.8-dev.hnmod",
+      "url": "https://github.com/hhhhsffd/viahorizon/releases/download/v0.8.8-dev/viahorizon-0.8.8-dev.hnmod",
+      "size": 887441,
+      "sha256": "ee28b2131a066870acdd853dcf31096bc556cb574a9599f00cd296c1d563a2ba"
+     }
+    }
+   ]
+  },
+  {
    "id": "waymap",
    "kind": "native-mod",
    "name": "Waymap",
