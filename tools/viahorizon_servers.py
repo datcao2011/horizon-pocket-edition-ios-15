@@ -95,7 +95,9 @@ class Server:
             'online-mode=false', f'server-port={PORT}', 'server-ip=127.0.0.1', f'level-type={flat(version)}',
             'spawn-protection=0', 'gamemode=creative', 'difficulty=peaceful', 'spawn-monsters=false',
             'spawn-npcs=false', 'spawn-animals=false', 'view-distance=4', 'max-players=4',
-            'enable-command-block=false', 'motd=Horizon PE test', 'generate-structures=false', '',
+            'enable-command-block=false', 'motd=Horizon PE test', 'generate-structures=false',
+            # 26.x's servers keep a whitelist unless told not to: the test's player is no one's.
+            'white-list=false', 'enforce-whitelist=false', '',
         ]))
         self.log = (folder / 'server.log').open('w+')
         self.process = subprocess.Popen(

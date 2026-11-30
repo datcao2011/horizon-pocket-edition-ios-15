@@ -88,7 +88,8 @@ class Server:
             'gamemode=creative', 'force-gamemode=true', 'allow-flight=true', 'difficulty=peaceful',
             'spawn-monsters=false', 'spawn-protection=0', f'view-distance={DISTANCE}',
             f'simulation-distance={DISTANCE}', 'max-players=4', 'sync-chunk-writes=false',
-            'motd=Horizon PE speed test', '',
+            # 26.x's servers keep a whitelist unless told not to.
+            'white-list=false', 'enforce-whitelist=false', 'motd=Horizon PE speed test', '',
         ]))
         self.log = (folder / 'server.log').open('w+')
         self.process = subprocess.Popen(
