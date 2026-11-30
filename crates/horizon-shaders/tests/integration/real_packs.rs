@@ -315,6 +315,51 @@ fn real_packs_read() {
     assert!(read > 0, "no packs under {}", dir.display());
 }
 
+/// Horizon PE (issue 19): Photon's plants and leaves move away from the player's eye, not the
+/// camera. Its `include/vertex/displacement.glsl` declares `uniform vec3 eyePosition` where
+/// `IS_IRIS` is defined and takes the camera's position for it where not: read as the game reads
+/// it, every program that includes the file declares the uniform, and without `IS_IRIS` would
+/// not. `HORIZON_TEST_PHOTON=<Photon's zip> cargo test -p horizon-shaders --release --test
+/// integration -- --ignored photon_`.
+#[test]
+#[ignore = "needs HORIZON_TEST_PHOTON"]
+fn photon_plants_move_from_the_players_eye() {
+    let path = std::env::var_os("HORIZON_TEST_PHOTON").expect("HORIZON_TEST_PHOTON");
+    let pack = Pack::open(Path::new(&path)).unwrap();
+    let mut macros = Macros::standard();
+    macros.define_renderer(4);
+    let _ = horizon_shaders::read_properties(&pack, &mut macros);
+    let mut without = macros.clone();
+    without.undef("IS_IRIS");
+    let declares = |code: &str| {
+        let words: Vec<&str> = code.split_whitespace().collect();
+        words.join(" ").contains("uniform vec3 eyePosition")
+    };
+    let mut including = 0;
+    for dir in ["", "world0", "world-1", "world1"] {
+        for file in pack.list(dir) {
+            if !file.ends_with(".vsh") {
+                continue;
+            }
+            let path = if dir.is_empty() {
+                file
+            } else {
+                format!("{dir}/{file}")
+            };
+            let p = preprocess(&pack, &path, &macros);
+            if !p.files.iter().any(|f| f.ends_with("displacement.glsl")) {
+                continue;
+            }
+            including += 1;
+            assert!(declares(&p.code), "{path} moves plants from the camera");
+            let p = preprocess(&pack, &path, &without);
+            assert!(!declares(&p.code), "{path} declares it without IS_IRIS too");
+        }
+    }
+    println!("{including} programs of Photon's move plants from the player's eye");
+    assert!(including > 0, "no program of Photon's includes displacement.glsl");
+}
+
 /// Every module of `post` through the shader writers wgpu uses (SPIR-V for Vulkan, HLSL for
 /// DirectX 12, GLSL for OpenGL, MSL for Metal), printing each error and panic (`BACKENDS=1`).
 fn backends(post: &horizon_shaders::Post) {
