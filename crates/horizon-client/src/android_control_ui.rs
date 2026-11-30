@@ -8698,7 +8698,10 @@ mod tests {
         let (_, _, _, _, _, cx, cw, top, _) = hub_metrics(w, h);
         let point = |x: f32, y: f32| [x * density / scale, y * density / scale];
         let mut settings = crate::android_controls::Settings::default();
-        assert!(settings.hotbar_magnifier, "on unless the player turns it off");
+        assert!(
+            settings.hotbar_magnifier,
+            "on unless the player turns it off"
+        );
         let rows = [
             (RESET_SIZES_Y, InGameMenuAction::ResetSizes),
             (HOTBAR_MAGNIFIER_Y, InGameMenuAction::ToggleHotbarMagnifier),
@@ -8726,14 +8729,8 @@ mod tests {
                 p,
                 &mut settings,
             );
-            let ended = ui.floating_menu_touch(
-                &mut batch,
-                &atlas,
-                id,
-                TouchPhase::Ended,
-                p,
-                &mut settings,
-            );
+            let ended =
+                ui.floating_menu_touch(&mut batch, &atlas, id, TouchPhase::Ended, p, &mut settings);
             assert_eq!(ended, Some(action), "the row at {row_y}");
         }
     }
