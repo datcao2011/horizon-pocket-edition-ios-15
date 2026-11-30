@@ -300,6 +300,20 @@ impl Source {
 
     /// Module `path`'s items: its file's, or an inline module's inside its parent's.
     pub(crate) fn module(&mut self, path: &str) -> Result<&Module, String> {
+        // Horizon PE: the game crate holds its game module and a glob of horizon_client_lib
+        // (`pub use horizon_client_lib::*`): a module of the game crate's that is not its game
+        // module is horizon_client_lib's.
+        if !self.parsed.contains_key(path) && !self.files.contains_key(path) {
+            if let Some(rest) = path.strip_prefix("horizon_client::") {
+                if rest != "game" && !rest.starts_with("game::") {
+                    let lower = format!("horizon_client_lib::{rest}");
+                    if let Ok(module) = self.module(&lower) {
+                        let items = module.items.clone();
+                        self.parsed.insert(path.to_owned(), Module { items });
+                    }
+                }
+            }
+        }
         if !self.parsed.contains_key(path) {
             let items = if let Some(files) = self.files.get(path).cloned() {
                 let mut items = Vec::new();
@@ -1034,7 +1048,10 @@ pub fn generate(
     for module in &extras.modules {
         match support_module(&source, module) {
             Ok((path, tokens)) => {
-                let mut node = trees.entry("horizon_client".to_owned()).or_default();
+                // Horizon PE: in the mirror of the crate the module's file is in (a lower
+                // crate's support module is compiled with that crate's copies, which call it).
+                let krate = path.split("::").next().unwrap_or("horizon_client").to_owned();
+                let mut node = trees.entry(krate).or_default();
                 for segment in path.split("::").skip(1) {
                     node = node.children.entry(segment.to_owned()).or_default();
                 }
@@ -1482,10 +1499,27 @@ fn mirror(
     let root = !path.contains("::");
     let only_public =
         root || (path.split("::").next() != Some("horizon_client") && tree.copies.is_empty());
-    let explicit = defined(&items)
+    let explicit: Vec<_> = defined(&items)
         .into_iter()
         .filter(|(ident, _)| !reserved.contains(&ident.to_string()))
         .filter(|(ident, _)| !only_public || public.contains(&ident.to_string()))
+        .collect();
+    // Horizon PE: one `use` a name. It brings what the name is in every namespace (`pub mod
+    // render` and `pub fn render` of horizon_client_lib::mobs), and a second of the name would be
+    // defined twice (E0252); one under no `cfg` stands for the others.
+    let unconditional: BTreeSet<String> = explicit
+        .iter()
+        .filter(|(_, cfg)| cfg.is_empty())
+        .map(|(ident, _)| ident.to_string())
+        .collect();
+    let mut seen = BTreeSet::new();
+    let explicit = explicit
+        .into_iter()
+        .filter(|(ident, cfg)| cfg.is_empty() || !unconditional.contains(&ident.to_string()))
+        .filter(|(ident, cfg)| {
+            let cfg: Vec<String> = cfg.iter().map(|a| a.to_token_stream().to_string()).collect();
+            seen.insert((ident.to_string(), cfg))
+        })
         .map(|(ident, cfg)| quote!(#(#cfg)* pub use #original::#ident;));
     let uses = uses(&items).into_iter().filter(|item| {
         // A `use` naming a child mirror or a copy would collide with it.
@@ -1529,6 +1563,18 @@ fn mirror(
     })
 }
 
+/// Horizon PE: the library of the lower crate whose source file `file` is (`crates/<name>/src/`;
+/// horizon_client_lib for crates/horizon-client/src outside the game module), None for the game
+/// crate's own.
+fn lower_crate_of(file: &str) -> Option<String> {
+    if let Some(rest) = file.strip_prefix("crates/horizon-client/src/") {
+        let game = rest == "lib.rs" || rest == "game.rs" || rest.starts_with("game/");
+        return (!game).then(|| "horizon_client_lib".to_owned());
+    }
+    let name = file.strip_prefix("crates/")?.split_once("/src/")?.0;
+    Some(name.replace('-', "_"))
+}
+
 /// The module path whose file is `file`, and the support module's tokens.
 fn support_module(
     source: &Source,
@@ -1539,6 +1585,17 @@ fn support_module(
         .iter()
         .find(|(_, paths)| paths.iter().any(|path| path.ends_with(&module.file)))
         .map(|(name, _)| name.clone())
+        // Horizon PE: a file of a lower crate the index lists no function of (ViaHorizon's
+        // modules in horizon-protocol): its module path, from that crate's files, read here
+        // without loading them into `source` (the index's view of the crate stays as it is).
+        .or_else(|| {
+            let krate = lower_crate_of(&module.file)?;
+            crate::source::crate_files(source.root(), &krate)
+                .ok()?
+                .into_iter()
+                .find(|file| file.path.ends_with(&module.file))
+                .map(|file| file.module)
+        })
         .ok_or((
             "E_MIXIN_MODULE_DESTINATION",
             format!(

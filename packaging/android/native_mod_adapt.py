@@ -529,6 +529,11 @@ def relocate(target, tree):
         here = lambda m: name in tree[m].functions
     if module in tree and here(module):
         return target
+    # Horizon PE: a crate the tree has no module of (horizon_protocol: the tree walks CRATES) was
+    # not looked in, so a target there is not known to have moved: ViaHorizon's
+    # `horizon_protocol::connection::<Stream as Read>::read` went to the control socket's Stream.
+    if not any(m.split("::")[0] == module.split("::")[0] for m in tree):
+        return target
     found = [m for m in tree if here(m)]
     if not found:
         return target
@@ -814,6 +819,15 @@ RETURNS_NOW = {
     "hand_geometry": (
         (r"ControlFlow<Vec<Vertex>>", "ControlFlow<(Vec<Vertex>, Vec<(u32, i32)>)>"),
         (r"ControlFlow::Break\(Vec::new\(\)\)", "ControlFlow::Break((Vec::new(), Vec::new()))"),
+    ),
+    # Horizon PE: a region boxed then, shared now (`Streaming::region`; ViaHorizon's older-version
+    # meshing): the boxed one it builds is shared as it is returned.
+    "region": (
+        (r"ControlFlow<Option<Box<Region>>>", "ControlFlow<Option<std::sync::Arc<Region>>>"),
+        (
+            r"ControlFlow::Break\((crate::vfp_render_compat::region\([^()]*\))\)",
+            r"ControlFlow::Break(\1.map(std::sync::Arc::from))",
+        ),
     ),
 }
 
