@@ -771,6 +771,30 @@
    ]
   },
   {
+   "id": "waymap",
+   "kind": "native-mod",
+   "name": "Waymap",
+   "summary": "Waypoints you name and colour, in the world and on a minimap",
+   "authors": [
+    "Aron"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/Lauch2/horizon-waymap-mod",
+   "versions": [
+    {
+     "version": "0.2.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "waymap-0.2.1.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/waymap-0.2.1.hnmod",
+      "size": 37266,
+      "sha256": "f3c457ef689f2c562e8fd8089716744b30c9a88082835abba054c3cc25458457"
+     }
+    }
+   ]
+  },
+  {
    "id": "waypoints",
    "kind": "native-mod",
    "name": "Waypoints",

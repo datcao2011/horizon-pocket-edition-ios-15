@@ -162,6 +162,11 @@
    "sha256": "31a4249da1b35972ae8b34201373c86352f4adc2f5cb3e015749d1fbfecf00a0",
    "version": "0.3.2"
   },
+  "waymap": {
+   "route": "fast",
+   "sha256": "native-mods",
+   "version": "0.2.1"
+  },
   "waypoints": {
    "route": "fast",
    "sha256": "8ff61c453204ac26cdbe24588ccaa5660af3ffbc815fb4ad0ef4d7d7e6b1bae9",
