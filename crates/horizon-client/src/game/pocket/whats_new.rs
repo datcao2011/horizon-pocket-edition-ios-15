@@ -29,7 +29,7 @@ use horizon_client::{
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use winit::event::{Touch, TouchPhase};
+use winit::event::{MouseScrollDelta, Touch, TouchPhase};
 
 /// The version whose notes were closed, in the private folder.
 const SEEN_FILE: &str = "whats-new-seen";
@@ -360,6 +360,28 @@ impl Game<'_> {
         let mut card = card();
         card.button = Some(button);
         card.mods_button = mods_button;
+    }
+
+    /// The card is open over the title.
+    pub(super) fn whats_new_open(&self) -> bool {
+        self.whats_new_shown().is_some()
+    }
+
+    /// A wheel (a mouse's, or the virtual mouse's two fingers) scrolls the card's notes, as a
+    /// finger's drag does. False while the card is shut.
+    pub(super) fn whats_new_wheel(&mut self, delta: &MouseScrollDelta) -> bool {
+        if self.whats_new_shown().is_none() {
+            return false;
+        }
+        let [w, h] = self.touch_size();
+        let d = (w as f32 / 1040.0).min(h as f32 / 700.0).clamp(1.0, 4.0);
+        let down = match delta {
+            MouseScrollDelta::LineDelta(_, y) => -y * 40.0,
+            MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / d,
+        };
+        let mut card = card();
+        card.scroll = (card.scroll + down).clamp(0.0, card.most);
+        true
     }
 
     /// While the card shows it takes every touch. Only a finger that went down on "Got it" and

@@ -4,7 +4,8 @@
 //! screen on a phone draws text and nothing else, so this keeps the words and their shape
 //! (headings, paragraphs, list items) and drops the marks, the pictures and the HTML.
 //!
-//! And what a project's row says where its button is ([`row_state`]).
+//! And what a project's row says where its button is ([`row_state`]), and the colours of the
+//! tag that names its kind ([`tag_colours`]).
 
 /// What a row of the catalog's list, and its page's head, says where its button is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,34 @@ pub enum RowState {
     BuiltIn,
     /// It can be installed.
     Install,
+}
+
+/// Horizon PE: the kind of mod a tag on the Mods shelf names, on a row and on its page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TagKind {
+    /// Blocks, items and recipes, installed and done.
+    Content,
+    /// A native mod, built into the app.
+    Native,
+    /// An older-format mod a build takes in about 5 minutes.
+    Older,
+    /// An older-format mod that needs the whole game built (30 to 60 minutes).
+    OlderFull,
+}
+
+/// A tag's plate and ink, as the UI's colours. Dark ink on every plate, as each plate is light:
+/// white on them (the older-mod and content tags until 1.1.2's tests) could hardly be read, the
+/// older-mod one least. Every pair keeps its words readable, a contrast of 4.5 or more (WCAG's
+/// rule for text): tested.
+pub fn tag_colours(kind: TagKind) -> (u32, u32) {
+    use crate::ui_theme::color;
+    let plate = match kind {
+        TagKind::Content => color::SUCCESS,
+        TagKind::Native => color::ACCENT,
+        TagKind::Older => color::MUTED,
+        TagKind::OlderFull => color::DANGER,
+    };
+    (plate, color::ON_ACCENT)
 }
 
 /// A row's state. `on_shelf`: its file is in the game folder. `compiled_in`: it is a native mod
@@ -325,6 +354,48 @@ pub fn lines(markdown: &str) -> Vec<Line> {
         out.pop();
     }
     out
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::{TagKind, tag_colours};
+
+    /// The relative luminance of a UI colour (`0xAABBGGRR`), as WCAG reckons it.
+    fn luminance(colour: u32) -> f64 {
+        let channel = |shift: u32| {
+            let v = f64::from((colour >> shift) & 0xff) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(0) + 0.7152 * channel(8) + 0.0722 * channel(16)
+    }
+
+    fn contrast(a: u32, b: u32) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn every_kinds_tag_can_be_read_on_its_plate() {
+        use TagKind::*;
+        for kind in [Content, Native, Older, OlderFull] {
+            let (plate, ink) = tag_colours(kind);
+            let seen = contrast(plate, ink);
+            assert!(seen >= 4.5, "{kind:?}: {seen:.2}");
+        }
+        // White on the older-mod tag's plate, as 1.1.2's first tests had it, could not be read.
+        let (plate, _) = tag_colours(Older);
+        assert!(contrast(plate, crate::ui_theme::color::WHITE) < 2.0);
+        // Each kind has its own plate.
+        let plates: std::collections::BTreeSet<u32> = [Content, Native, Older, OlderFull]
+            .into_iter()
+            .map(|kind| tag_colours(kind).0)
+            .collect();
+        assert_eq!(plates.len(), 4);
+    }
 }
 
 #[cfg(test)]

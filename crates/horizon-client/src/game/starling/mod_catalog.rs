@@ -215,26 +215,22 @@ fn kind_tag(card: &Catalog, project: &Project) -> Option<(&'static str, u32, u32
     if card.shelf != Shelf::Mods {
         return None;
     }
-    Some(if let Some(older) = older_of(project) {
+    use horizon_client::catalog_page::{TagKind, tag_colours};
+    use horizon_client::mod_builds::{OLDER_FULL_TAG, OLDER_TAG};
+    let (words, kind) = if let Some(older) = older_of(project) {
         // The build time, said on the row: the whole difference an older mod makes.
         if older.full {
-            (
-                horizon_client::mod_builds::OLDER_FULL_TAG,
-                color::DANGER,
-                color::WHITE,
-            )
+            (OLDER_FULL_TAG, TagKind::OlderFull)
         } else {
-            (
-                horizon_client::mod_builds::OLDER_TAG,
-                color::MUTED,
-                color::WHITE,
-            )
+            (OLDER_TAG, TagKind::Older)
         }
     } else if starling_catalog::is_native_mod(project) {
-        ("NATIVE", color::ACCENT, color::ON_ACCENT)
+        ("NATIVE", TagKind::Native)
     } else {
-        ("CONTENT", color::SUCCESS, color::WHITE)
-    })
+        ("CONTENT", TagKind::Content)
+    };
+    let (plate, ink) = tag_colours(kind);
+    Some((words, plate, ink))
 }
 
 /// A tag's plate at (x, y); how wide it is.
@@ -2298,6 +2294,29 @@ impl Game<'_> {
         }
         ui.finish();
         *card.buttons.borrow_mut() = drawn;
+    }
+
+    /// Horizon PE: a wheel (a mouse's, or the virtual mouse's two fingers) scrolls the list,
+    /// or the page open over it, as a finger's drag does. False while the catalog is shut.
+    pub(super) fn catalog_wheel(&mut self, delta: &winit::event::MouseScrollDelta) -> bool {
+        if !self.catalog.shown {
+            return false;
+        }
+        let [w, h] = self.touch_size();
+        let d = density(w as f32, h as f32);
+        let down = match delta {
+            winit::event::MouseScrollDelta::LineDelta(_, y) => -y * 40.0,
+            winit::event::MouseScrollDelta::PixelDelta(p) => -(p.y as f32) / d,
+        };
+        let (view, content) = self.catalog_list_size();
+        let card = &mut self.catalog;
+        let scroller = match card.page.as_mut() {
+            Some(page) => &mut page.scroll,
+            None => &mut card.list,
+        };
+        scroller.offset += down;
+        scroller.clamp(content - view);
+        true
     }
 
     /// While the screen is open it takes every touch. A finger that moves scrolls the list; one

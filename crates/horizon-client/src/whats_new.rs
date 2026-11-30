@@ -100,6 +100,9 @@ const NOTES: &[Notes] = &[
         ],
         fixed: &[
             "With Frame Generation on, the game no longer freezes as a world opens.",
+            "Frame Generation shows each frame sooner: less delay after a touch.",
+            "A frame cap of 60 gives 60 frames a second on a 120 Hz screen, not 50 to 58.",
+            "A mouse or the virtual mouse can press the Catalog and What's New buttons.",
             "You can type in the forms a server shows you, such as a login.",
             "Hold Attack keeps hitting other players, as it does monsters.",
             "Mods keep their settings when you close the game.",

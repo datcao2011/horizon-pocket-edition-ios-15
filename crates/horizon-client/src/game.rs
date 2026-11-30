@@ -4932,6 +4932,8 @@ impl Game<'_> {
         self.draw_whats_new(batch);
         self.draw_update_offer(batch);
         self.draw_catalog(batch);
+        // Horizon PE: the virtual mouse's pointer, over them.
+        self.draw_pointer_over_cards(batch);
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn draw_phone_offers(&mut self, _batch: &mut HudBatch) {}

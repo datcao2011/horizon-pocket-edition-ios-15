@@ -114,7 +114,10 @@ release that is already out is built this way too.
   prepared on Linux once and kept as `older-prep-<commit>-<built-in mods>-<recipe>`, then compiled
   on a Mac once and kept as `older-base-...` like the plain game, both for 90 days, and taken by the
   same rule. A build then makes only the chosen mods' patched functions (`tools/older_mod_apply.sh`)
-  and compiles those and the program. One `full` mod makes the whole build `mod-build`'s.
+  and compiles those and the program. One `full` mod makes the whole build `mod-build`'s. Their
+  Catalog entries (`packaging/ios/registry/older-catalog.json`, made by `tools/older_catalog.py`)
+  each carry a page of their own, written from the mod author's README: what it does, how it is
+  used on a phone, what to know (`packaging/ios/registry/older-descriptions.json`).
 - *The one thing done differently.* `horizon-world`'s build script hashes `Cargo.lock` into the
   key of the snapshots the game keeps on the phone. Mods add their own packages to that file. When
   they change none of the game's own, the file is treated as the game's and that key stays the

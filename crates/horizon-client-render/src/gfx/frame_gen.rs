@@ -22,7 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
+/// Frames to draw into: a pair being drawn, a pair being handed over and a pair being shown.
 const FRAMES: usize = 6;
 
 /// Horizon PE: winit runs a window's calls on the main thread on iOS and macOS, and the caller
@@ -448,8 +448,11 @@ impl Presenter {
         window: Arc<winit::window::Window>,
         config: &wgpu::SurfaceConfiguration,
     ) -> Self {
-        // One pair waiting at most: the renderer then waits as for a swapchain image.
-        let (send, receive) = mpsc::sync_channel::<Pair>(1);
+        // None waiting: the renderer hands a pair over only as the thread takes it, so a real
+        // frame starts for the screen as soon as it is drawn. Horizon PE: with one pair waiting
+        // the renderer ran a whole real frame ahead of the screen, on top of the half frame a
+        // made frame costs, and touch felt late (the owner's iPhone, 1.1.2's tests).
+        let (send, receive) = mpsc::sync_channel::<Pair>(0);
         let (give, free) = mpsc::channel();
         for _ in 0..FRAMES {
             let _ = give.send(frame(device, config));

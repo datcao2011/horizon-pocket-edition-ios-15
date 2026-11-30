@@ -737,6 +737,45 @@ mod tests {
         }
     }
 
+    /// Each older mod's page says more than its one-line summary (the owner's word on 1.1.2's
+    /// tests): what it does, then how it is used on a phone or what to know about it, under
+    /// headings the page shows. Only a mod whose author lists parts not made yet is marked
+    /// unfinished.
+    #[test]
+    fn every_older_mods_page_has_its_own_description() {
+        use crate::catalog_page::{Line, Unfinished, lines, unfinished};
+        let index = horizon_mod_package::index::Index::parse(&older_catalog()).unwrap();
+        for p in &index.projects {
+            let text = &p.description;
+            assert!(text.len() >= 200, "{}: {} bytes", p.id, text.len());
+            // The page drops anything in angle brackets as markup: `/wp add <name>` lost its name.
+            assert!(!text.contains('<'), "{}", p.id);
+            let page = lines(text);
+            let heads: Vec<&str> = page
+                .iter()
+                .filter_map(|line| match line {
+                    Line::Heading(words) => Some(words.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert!(
+                heads
+                    .iter()
+                    .any(|h| ["On a phone", "Good to know", "Not yet ported"].contains(h)),
+                "{}: {heads:?}",
+                p.id
+            );
+            // No Markdown marks are left on the page.
+            for line in &page {
+                if let Line::Text(words) | Line::Item(words) = line {
+                    assert!(!words.contains("**") && !words.contains('`'), "{}: {words}", p.id);
+                }
+            }
+            let expected = (p.id == "held_item_info").then_some(Unfinished::Parts);
+            assert_eq!(unfinished(text), expected, "{}", p.id);
+        }
+    }
+
     /// A file this repository keeps for the catalog is the one its entry names: its size and
     /// SHA-256, and an older bundle of that mod in that version.
     #[test]

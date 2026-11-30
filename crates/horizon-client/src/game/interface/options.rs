@@ -1008,17 +1008,24 @@ impl Game<'_> {
     /// something moved one of them: `window::display_paced_wait`). The wait is counted from
     /// when the display handed this frame its image. False when no image was handed over
     /// this frame (nothing drawn, or frame generation presents): the limiter paces it.
+    ///
+    /// Horizon PE: the screen is asked for the cap's own rate first (`prefer_display_rate`), and
+    /// the rate it then runs at is what a frame waits by: at the cap's rate, none.
     #[cfg(target_os = "ios")]
     fn display_paced(&mut self, limit: i32) -> bool {
-        let Some(acquired) = self.renderer.as_mut().and_then(|r| r.acquired_at.take()) else {
-            return false;
-        };
-        let refresh = self
+        let highest = self
             .window
             .as_ref()
             .and_then(|w| w.current_monitor())
             .and_then(|m| m.refresh_rate_millihertz())
             .map_or(60.0, |mhz| f64::from(mhz) / 1000.0);
+        self.prefer_display_rate(limit, highest);
+        let Some(acquired) = self.renderer.as_mut().and_then(|r| r.acquired_at.take()) else {
+            return false;
+        };
+        let refresh = horizon_gamecontroller::display_frame_rate()
+            .filter(|rate| *rate <= highest + 1.0)
+            .unwrap_or(highest);
         if let Some(wait) = horizon_client::window::display_paced_wait(limit, refresh) {
             let until = acquired + wait;
             // Short sleeps: a long one runs late by a share of its length.
@@ -1031,6 +1038,23 @@ impl Game<'_> {
             }
         }
         true
+    }
+
+    /// Horizon PE, iOS: asks the screen for the frame cap's refresh rate, twice it with frame
+    /// generation (`window::display_rate_for`), when that changes; asked again each frame until
+    /// iOS takes it (its display link is made as the game starts).
+    #[cfg(target_os = "ios")]
+    fn prefer_display_rate(&self, limit: i32, highest: f64) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static ASKED: AtomicU32 = AtomicU32::new(0);
+        let generated =
+            self.settings.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off;
+        let rate = horizon_client::window::display_rate_for(limit, generated, highest) as f32;
+        if ASKED.load(Ordering::Relaxed) != rate.to_bits()
+            && horizon_gamecontroller::prefer_frame_rate(rate)
+        {
+            ASKED.store(rate.to_bits(), Ordering::Relaxed);
+        }
     }
 
     pub(super) fn limit_frame(&mut self) {

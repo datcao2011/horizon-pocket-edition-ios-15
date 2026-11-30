@@ -529,6 +529,27 @@ impl Game<'_> {
         }
         self.touch_gyro();
     }
+    /// Horizon PE, iOS: the virtual mouse's pointer again, over the title's own cards, which
+    /// are drawn after it (`draw_phone_offers`): it showed under them, where it could not be
+    /// aimed at their buttons.
+    #[cfg(target_os = "ios")]
+    pub(in crate::game) fn draw_pointer_over_cards(&self, b: &mut HudBatch) {
+        if !self.mobile.ui.virtual_mouse
+            || !self.has_touch()
+            || self.ui.hide_gui
+            || !self.title_card_open()
+        {
+            return;
+        }
+        let [x, y] = self.interface_origin();
+        horizon_client::android_control_ui::draw_pointer(
+            b,
+            &self.gui.atlas,
+            (self.cursor.0 + x, self.cursor.1 + y),
+            self.mobile.controls.settings.virtual_mouse_pointer_scale,
+        );
+    }
+
     pub(in crate::game) fn mobile_draw(&self, b: &mut HudBatch) {
         use horizon_client::android_control_ui as ui;
         if !self.has_touch()

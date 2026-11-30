@@ -17,6 +17,10 @@ Takes the mods packaging/ios/older-mods.json lists, in its versions:
     its summary, licence and author from its source repository on GitHub (the API, or FILE: a
     saved answer, written with --save-github-meta).
 
+Each mod's page in the Catalog says what it does, how it is used on a phone and what to know, in
+plain words: its `description`, from packaging/ios/registry/older-descriptions.json (written from
+each author's own README). A mod without one is refused: its page would say only its summary.
+
 The download address of a packaged file names the branch or tag `{ref}`: the app puts its own
 in (mod_builds::older_catalog), so a test build finds the files of the branch it was built from.
 """
@@ -101,6 +105,10 @@ def main():
             saved = {k: tuple(v) for k, v in json.loads(path.read_text(encoding='utf-8')).items()}
         save_to = path
     listed = json.loads(Path('packaging/ios/older-mods.json').read_text(encoding='utf-8'))['mods']
+    described = json.loads(Path('packaging/ios/registry/older-descriptions.json').read_text(encoding='utf-8'))
+    missing = sorted(set(listed) - set(described))
+    if missing:
+        raise SystemExit(f'older_catalog: no description in registry/older-descriptions.json for {", ".join(missing)}')
     registry = {p['id']: p for p in json.loads(Path('packaging/ios/registry/older.json').read_text(encoding='utf-8'))['projects']}
     projects = []
     BUNDLES.mkdir(parents=True, exist_ok=True)
@@ -130,6 +138,7 @@ def main():
             'id': mod, 'kind': 'native-mod', 'name': name,
             # Some repositories' descriptions start with stray marks (a backslash and a space).
             'summary': summary.lstrip('\\ ').strip() or name,
+            'description': described[mod].strip(),
             'authors': authors, 'license': licence, 'source': source,
             'versions': [{'version': version, 'api': 'older-format', 'game': GAME, 'file': file}],
         })
