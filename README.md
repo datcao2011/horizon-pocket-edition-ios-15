@@ -96,7 +96,8 @@ accounts stay.
   as the first, so a bridge, wall or pillar stays straight.
 
 **In the Control Hub** you can move, resize, recolour or hide any button, and change the button
-size, the hotbar size, the look sensitivity and the left-handed layout.
+size, the hotbar size, the look sensitivity and the left-handed layout. The **Hotbar Magnifier**
+is turned off in its Buttons tab.
 
 **Hitbox size** (Options > Controls > Touch) makes fighting with a thumb easier: raise
 it above 100% (up to 225%) and an attack that just misses a player or a creature still hits it. It
@@ -121,6 +122,19 @@ Every mod is one of two kinds:
 | --- | --- | --- |
 | **CONTENT** | New blocks, items and recipes | Tap **Install**. Done |
 | **NATIVE** | A mod with its own code | Tap **Install**, then **Build** (below) |
+| **OLDER** | A mod made in Horizon's older format, in the Catalog's **Older** tab | Tap **Install**, then **Build** (below) |
+
+**Older mods.** The **Older** tab has 36 of them, such as minimaps, JEI, Distant Horizons and
+HUDs. A row marked **OLDER · 30-60 MIN** needs the whole game built, so a build with it takes 30
+to 60 minutes; the Mods page names that mod before you tap **Build**. A mod's page says when its
+author calls it unfinished.
+
+**Servers of older versions.** **ViaHorizon**, in the **Older** tab, lets you join servers of
+Minecraft 1.8 up to 1.21.
+
+**Zoom and waypoint buttons.** A zoom or waypoint mod in the app brings its own touch buttons:
+**zoom**, **waypoint list** and **add waypoint**. They show only while such a mod is in the app,
+and move or hide like any button in the Control Hub.
 
 ### Building a native mod into the app
 
@@ -128,10 +142,11 @@ iOS only runs code that is part of an app, so the game rebuilds itself with your
 need no computer and no account.
 
 1. Install the mods you want, then close the catalog. The Mods page opens.
-2. Tap **Build**. It takes about 5 minutes, or no time if someone built the same mods before.
-   When many players are building at once yours waits its turn, and the Mods page says how many
-   builds are ahead of it. You don't have to wait: keep playing, or close the app. The build goes
-   on without it.
+2. Tap **Build**. It takes about 5 minutes (30 to 60 with a mod that needs the whole game
+   built), or no time if someone built the same mods before. When many players are building at
+   once yours waits its turn, and the Mods page says how many builds are ahead of it. You don't
+   have to wait: keep playing, or close the app. The build goes on without it. **Stop the build**
+   stops it.
 3. The game tells you when the build is ready, the next time you open it if it was closed. Open
    **Options > Mods** and tap **Install...**.
 4. Pick your sideloading app. It installs over your app. Nothing is lost.
@@ -141,6 +156,7 @@ need no computer and no account.
 | **Turn a mod off** | **Options > Mods**, tap the mod. It stops at once |
 | **Remove it from the app** | Turn it off, then **Build** again |
 | **Update the app** | The Mods page says when a new version is out. Tap **Build** |
+| **Put a build away by mistake** | The Mods page: **Bring it back** |
 | **Limit** | 6 new builds a day for one device |
 
 ### The 15 mods of the Shared Worlds + Mods edition
@@ -165,7 +181,7 @@ They work from the first start. Change or turn off any of them in **Options > Mo
 | **ContinuityHorizon** | Connected textures |
 | **Better Dynamic Lights** | A held torch lights the way |
 
-This edition adds three buttons: **zoom**, **waypoint list** and **add waypoint**.
+Zoom and Waymap bring three buttons: **zoom**, **waypoint list** and **add waypoint**.
 [More about these mods](docs/shared-worlds-mods.md)
 
 ## 5. Shader packs
