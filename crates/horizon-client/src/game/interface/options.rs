@@ -1023,8 +1023,10 @@ impl Game<'_> {
         let Some(acquired) = self.renderer.as_mut().and_then(|r| r.acquired_at.take()) else {
             return false;
         };
+        // The rate the screen runs at, as iOS's display link says: never taken below 60, which
+        // is what was asked at least.
         let refresh = horizon_gamecontroller::display_frame_rate()
-            .filter(|rate| *rate <= highest + 1.0)
+            .filter(|rate| (59.0..=highest + 1.0).contains(rate))
             .unwrap_or(highest);
         if let Some(wait) = horizon_client::window::display_paced_wait(limit, refresh) {
             let until = acquired + wait;

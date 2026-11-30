@@ -270,18 +270,20 @@ pub fn display_paced_wait(framerate_limit: i32, refresh_hz: f64) -> Option<std::
 
 /// Horizon PE: the refresh rate to ask an iPhone's screen for, `max` being its highest, so the
 /// screen itself paces the frame cap wherever it can. A ProMotion screen refreshes at the rate
-/// an app asks for (60, 40, 30...), and the swapchain then hands out an image a refresh: the
-/// cap is held with no timer of the game's beside it. Waiting on a timer at 120 Hz instead
-/// (`display_paced_wait`) left a frame only a quarter of the cap's time to be drawn before its
-/// refresh: a cap of 60 showed 50 to 58 (the owner's iPhone, 1.1.2's tests). With frame
-/// generation, twice the cap: two frames are shown for each one drawn. "Unlimited", a cap at
-/// or above the highest rate, and no rate known: the highest.
+/// an app asks for, and the swapchain then hands out an image a refresh: the cap is held with
+/// no timer of the game's beside it. Waiting on a timer at 120 Hz instead (`display_paced_wait`)
+/// left a frame only a quarter of the cap's time to be drawn before its refresh: a cap of 60
+/// showed 50 to 58 (the owner's iPhone, 1.1.2's tests). With frame generation, twice the cap:
+/// two frames are shown for each one drawn. Never below 60, every iPhone's own rate: a screen
+/// without ProMotion runs at 60 whatever is asked, so a lower cap is paced by the timer from 60
+/// (`display_paced_wait`, a whole number of refreshes a frame). "Unlimited", a cap at or above
+/// the highest rate, and no rate known: the highest.
 pub fn display_rate_for(framerate_limit: i32, frame_generation: bool, max: f64) -> f64 {
     if !(1..260).contains(&framerate_limit) || max < 1.0 {
         return max;
     }
     let shown = f64::from(framerate_limit) * if frame_generation { 2.0 } else { 1.0 };
-    shown.min(max)
+    shown.clamp(60.0_f64.min(max), max)
 }
 
 /// `Minecraft.runTick`'s frame-limiter step: only limits below 260
@@ -349,16 +351,29 @@ mod display_pacing {
     #[test]
     fn the_screen_is_asked_for_the_caps_rate_and_then_paces_it_alone() {
         use super::display_rate_for;
-        // A cap below the screen's highest rate: that rate, which then needs no wait.
-        for cap in [60, 40, 30, 24] {
+        // A cap from 60 to below the screen's highest rate: that rate, which then needs no
+        // wait.
+        for cap in [60, 80, 90] {
             let rate = display_rate_for(cap, false, 120.0);
             assert_eq!(rate, f64::from(cap));
             assert_eq!(display_paced_wait(cap, rate), None, "{cap}");
         }
+        // Below 60, 60: the timer holds the cap to whole refreshes of it.
+        let ms = |cap| {
+            let wait: Option<Duration> = display_paced_wait(cap, 60.0);
+            wait.map(|wait| (wait.as_secs_f64() * 1e5).round() / 100.0)
+        };
+        for (cap, wait) in [(30, 25.0), (20, 41.67)] {
+            assert_eq!(display_rate_for(cap, false, 120.0), 60.0);
+            assert_eq!(ms(cap), Some(wait), "{cap}");
+        }
+        // A screen of 60 alone is never asked for less.
+        assert_eq!(display_rate_for(30, false, 60.0), 60.0);
         // Two frames shown for each drawn with frame generation, up to the highest.
         assert_eq!(display_rate_for(60, true, 120.0), 120.0);
         assert_eq!(display_rate_for(40, true, 120.0), 80.0);
         assert_eq!(display_rate_for(90, true, 120.0), 120.0);
+        assert_eq!(display_rate_for(20, true, 120.0), 60.0);
         // Unlimited, at or above the highest, and nothing known: the highest.
         assert_eq!(display_rate_for(260, false, 120.0), 120.0);
         assert_eq!(display_rate_for(120, false, 60.0), 60.0);
