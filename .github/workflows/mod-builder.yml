@@ -337,13 +337,50 @@ jobs:
           fi
           test -x "$tool"
           echo "MIXINS=$tool" >> "$GITHUB_ENV"
+      # The game prepared for older mods, the bundles as the preparation adapted them and the tools
+      # are the same for every build of the release (its commit, and the Mods edition's built-in
+      # mods): the first build with older mods keeps them, and each later one takes them instead
+      # of five minutes of preparing. Only one this workflow kept, started by hand or by the
+      # service, is taken; anything that goes wrong means only: prepare it.
+      - name: The release's prepared game, if one is kept
+        id: kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+          BUILT_IN: ${{ needs.check.outputs.built_in }}
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/builder"
+          git fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git show FETCH_HEAD:tools/ci/mod_builder.py > "$RUNNER_TEMP/builder/mod_builder.py"
+          mods=$(printf '%s' "$BUILT_IN" | sha256sum | cut -c1-8)
+          name="older-prep-${SHA:0:12}-$mods-${RECIPE//[^A-Za-z0-9._-]/-}"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          kept=$RUNNER_TEMP/kept-prep
+          if python3 "$RUNNER_TEMP/builder/mod_builder.py" take "$name" "$kept" \
+               --workflow .github/workflows/mod-builder.yml --event workflow_dispatch \
+             && mkdir -p "$RUNNER_TEMP/base" "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/all" "$RUNNER_TEMP/tools/release" \
+             && tar -C "$RUNNER_TEMP/base" -xzf "$kept/older-base.tar.gz" \
+             && tar -C "$RUNNER_TEMP/prepared" -xzf "$kept/prepared.tar.gz" \
+             && tar -C "$RUNNER_TEMP/all" -xzf "$kept/bundles.tar.gz" \
+             && tar -C "$RUNNER_TEMP/tools/release" -xzf "$kept/tools.tar.gz"; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "TOOLS=$RUNNER_TEMP/tools/release" >> "$GITHUB_ENV"
+            echo "::notice::the game prepared for older mods is the release's kept one ($name)"
+          else
+            rm -rf "$RUNNER_TEMP/base" "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/all" "$RUNNER_TEMP/tools"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no prepared game $name is kept: it is prepared, and kept"
+          fi
       - name: The tools
+        if: ${{ steps.kept.outputs.found != 'true' }}
         run: |
           set -euo pipefail
           cargo build --release --target-dir "$RUNNER_TEMP/tools" -p horizon-mod-api-gen \
             --bin horizon-stage --bin horizon-pe-patch --bin horizon-materialize --bin horizon-pe-widen 2>&1 | tail -n 3
           echo "TOOLS=$RUNNER_TEMP/tools/release" >> "$GITHUB_ENV"
       - name: The bundles of every older mod the release builds fast
+        if: ${{ steps.kept.outputs.found != 'true' }}
         run: |
           set -euo pipefail
           python3 - > "$RUNNER_TEMP/fast.txt" <<'PY'
@@ -374,16 +411,28 @@ jobs:
         env:
           BUILT_IN: ${{ needs.check.outputs.built_in }}
           SHA: ${{ needs.check.outputs.sha }}
+          FOUND: ${{ steps.kept.outputs.found }}
         run: |
           set -euo pipefail
-          from=()
-          if [ -n "$BUILT_IN" ]; then
-            # The Mods edition: its built-in mods applied first, as every build of it has them.
-            mkdir -p "$RUNNER_TEMP/tree"
-            tar -C "$RUNNER_TEMP/tree" -xzf "$RUNNER_TEMP/staged/staged-source.tar.gz"
-            from=(--from-tree "$RUNNER_TEMP/tree")
+          if [ "$FOUND" != true ]; then
+            from=()
+            if [ -n "$BUILT_IN" ]; then
+              # The Mods edition: its built-in mods applied first, as every build of it has them.
+              mkdir -p "$RUNNER_TEMP/tree"
+              tar -C "$RUNNER_TEMP/tree" -xzf "$RUNNER_TEMP/staged/staged-source.tar.gz"
+              from=(--from-tree "$RUNNER_TEMP/tree")
+            fi
+            python3 tools/older_mod_base.py "${from[@]}" . "$RUNNER_TEMP/base" "$RUNNER_TEMP/all" "$TOOLS" "$RUNNER_TEMP/prepared"
+            # Kept for the release (the step above takes it): the prepared game before any mod,
+            # what the patched functions are made from, the bundles as adapted, and the tools.
+            keep=$RUNNER_TEMP/keep-prep
+            mkdir -p "$keep"
+            tar -C "$RUNNER_TEMP/base" --exclude=./target -czf "$keep/older-base.tar.gz" .
+            tar -C "$RUNNER_TEMP/prepared" -czf "$keep/prepared.tar.gz" .
+            tar -C "$RUNNER_TEMP/all" -czf "$keep/bundles.tar.gz" .
+            tar -C "$TOOLS" -czf "$keep/tools.tar.gz" horizon-pe-patch horizon-stage horizon-materialize horizon-pe-widen
+            ls -l "$keep"
           fi
-          python3 tools/older_mod_base.py "${from[@]}" . "$RUNNER_TEMP/base" "$RUNNER_TEMP/all" "$TOOLS" "$RUNNER_TEMP/prepared"
           # Its bytes name its kept game: a different preparation is never taken for this one.
           digest=$(python3 - "$RUNNER_TEMP/base" <<'PY'
           import hashlib, sys
@@ -398,7 +447,20 @@ jobs:
           echo "base=older-base-${SHA:0:12}-$digest-${RECIPE//[^A-Za-z0-9._-]/-}" >> "$GITHUB_OUTPUT"
           mkdir -p "$RUNNER_TEMP/out"
           tar -C "$RUNNER_TEMP/base" --exclude=./target -czf "$RUNNER_TEMP/out/older-base.tar.gz" .
+          # The Mods edition's own mods, which the app lists as built in (game/mods.rs BUILD_INFO):
+          # its game is this prepared one, not the staged source the Mac takes the list from.
+          if [ -n "$BUILT_IN" ]; then
+            cp "$RUNNER_TEMP/staged/native-mods.json" "$RUNNER_TEMP/staged/names.txt" "$RUNNER_TEMP/out/"
+          fi
           cp -R "$RUNNER_TEMP/base" "$RUNNER_TEMP/before"
+      - uses: actions/upload-artifact@v4
+        if: ${{ steps.kept.outputs.found != 'true' }}
+        with:
+          name: ${{ steps.kept.outputs.name }}
+          path: ${{ runner.temp }}/keep-prep/
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
       - name: The requested mods applied
         env:
           OLDER: ${{ needs.check.outputs.older }}
@@ -527,6 +589,11 @@ jobs:
           git ls-files -z | xargs -0 rm -f
           tar -xzf "$RUNNER_TEMP/older/older-base.tar.gz"
           echo "::notice::the game prepared for older mods: $BASE"
+          # The Mods edition's built-in mods, in its game already: the app lists them.
+          if [ -f "$RUNNER_TEMP/older/native-mods.json" ]; then
+            cp "$RUNNER_TEMP/older/native-mods.json" "$RUNNER_TEMP/native-mods.json"
+            echo "::notice::built with $(cat "$RUNNER_TEMP/older/names.txt")"
+          fi
       # The release's compiled game, if one is kept that this machine can take: made by this
       # workflow in this repository, started by hand or by the service, with this compiler, Xcode
       # and these settings. Anything that goes wrong here means only: compile it.

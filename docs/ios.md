@@ -73,7 +73,8 @@ the game and the mods picked, nothing else.
 **Which mods.** A build takes the catalog's native mods that use only the game's mod API. A mod
 that changes the game's own source (Horizon's older "mixin" format, and the newer mods with
 `[native.mixin]`, `[native.bridge]` or `[native.module]` in their manifest) is not built from the
-catalog, nor is one with a build script or a dependency that is not a public Rust crate. Of the
+catalog, nor is one with a build script or a dependency that is not a public Rust crate; the
+older-format mods a release lists in `packaging/ios/older-mods.json` are, the other way (below). Of the
 rest, the `catalog-mods-check` workflow compiles each against this version's mod API, and the
 catalog on the phone lists only the ones that compile, and the Mods page and the build service
 both refuse a mod that is not among them (`packaging/ios/catalog-buildable.json`). A content mod
@@ -106,6 +107,14 @@ release that is already out is built this way too.
 - *Which kept game is taken.* Only one this repository's own run of `mod-builder.yml` made,
   started by hand or by the service (never a pull request's), with the same compiler, Xcode and
   build settings. Without one, or with any doubt, the game is compiled from nothing and kept.
+- *Older-format mods* (`packaging/ios/older-mods.json`, the release's own list: each mod's version
+  and whether it is `fast` or needs the whole game, `full`). A build with fast ones starts from the
+  release's game prepared for all of them (`tools/older_mod_base.py`: a replaceable slot on each
+  function they patch; the Mods edition's from its source with its built-in mods applied). That is
+  prepared on Linux once and kept as `older-prep-<commit>-<built-in mods>-<recipe>`, then compiled
+  on a Mac once and kept as `older-base-...` like the plain game, both for 90 days, and taken by the
+  same rule. A build then makes only the chosen mods' patched functions (`tools/older_mod_apply.sh`)
+  and compiles those and the program. One `full` mod makes the whole build `mod-build`'s.
 - *The one thing done differently.* `horizon-world`'s build script hashes `Cargo.lock` into the
   key of the snapshots the game keeps on the phone. Mods add their own packages to that file. When
   they change none of the game's own, the file is treated as the game's and that key stays the
