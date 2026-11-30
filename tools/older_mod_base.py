@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """The game prepared for older-format mods built without compiling the game again.
 
-    older_mod_base.py CHECKOUT BASE BUNDLES TOOLS OUT
+    older_mod_base.py [--from-tree TREE] CHECKOUT BASE BUNDLES TOOLS OUT
 
 Run once per release; what it leaves is built and kept. CHECKOUT is the release's checkout (its
-HEAD is read); BASE a folder to make; BUNDLES the bundles of every older mod a build may take
+HEAD is read); with --from-tree, the files are TREE's instead of the commit's: the Mods edition's
+source with its built-in mods already applied (packaging/ios/native_stage.sh), which a build
+of that edition with older mods starts from. BASE a folder to make; BUNDLES the bundles of every older mod a build may take
 (tools/ios_native_mods.py fetch); TOOLS holds horizon-materialize and horizon-stage built from the
 same commit. OUT receives what a mod build reads beside the kept game:
 
@@ -331,16 +333,25 @@ def mark_lower_targets(base, targets):
 
 
 def main():
-    if len(sys.argv) != 6:
+    args = sys.argv[1:]
+    tree = None
+    if args[:1] == ['--from-tree'] and len(args) > 1:
+        tree, args = Path(args[1]).resolve(), args[2:]
+    if len(args) != 5:
         fail(__doc__)
-    checkout, base, bundles, tools, out = (Path(a).resolve() for a in sys.argv[1:])
+    checkout, base, bundles, tools, out = (Path(a).resolve() for a in args)
     if base.exists() or out.exists():
         fail(f'{base} or {out} is there already')
     commit = run(['git', '-C', str(checkout), 'rev-parse', 'HEAD']).strip()
-    base.mkdir(parents=True)
-    archive = subprocess.run(['git', '-C', str(checkout), 'archive', '--format=tar', 'HEAD'],
-                             capture_output=True, check=True).stdout
-    subprocess.run(['tar', '-x', '-C', str(base)], input=archive, check=True)
+    if tree is None:
+        base.mkdir(parents=True)
+        archive = subprocess.run(['git', '-C', str(checkout), 'archive', '--format=tar', 'HEAD'],
+                                 capture_output=True, check=True).stdout
+        subprocess.run(['tar', '-x', '-C', str(base)], input=archive, check=True)
+    else:
+        if not (tree / 'Cargo.toml').is_file():
+            fail(f'{tree} is not a source tree')
+        shutil.copytree(tree, base, symlinks=True, ignore=shutil.ignore_patterns('.git', 'target'))
     for link in [p for p in base.rglob('*') if p.is_symlink()]:
         link.unlink()
     (base / '.horizon-revision').write_text(commit + '\n', encoding='utf-8')
@@ -400,10 +411,14 @@ def main():
                str(base / 'crates/horizon-protocol/src')]).strip())
     lib = base / 'crates/horizon-client/src/lib.rs'
     lines = lib.read_text(encoding='utf-8').split('\n')
-    if lines.count(FORBID) != 1:
+    if tree is not None and lines.count(FORBID) == 0:
+        # The built-ins' stage took it out already (native_stage.sh).
+        pass
+    elif lines.count(FORBID) != 1:
         fail(f'{lib} no longer has: {FORBID}')
-    lines.remove(FORBID)
-    lib.write_text('\n'.join(lines), encoding='utf-8')
+    else:
+        lines.remove(FORBID)
+        lib.write_text('\n'.join(lines), encoding='utf-8')
     out.mkdir(parents=True)
     hooks = base / 'native-hooks.json'
     if not hooks.is_file():

@@ -62,12 +62,21 @@ fn extension_traits(
             items.push(block.into_token_stream());
             continue;
         };
-        let name = ty.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
+        let name = ty
+            .path
+            .segments
+            .last()
+            .map(|s| s.ident.to_string())
+            .unwrap_or_default();
         if block.trait_.is_some() || own.contains(&name) {
             items.push(block.into_token_stream());
             continue;
         }
-        if block.items.iter().any(|member| !matches!(member, syn::ImplItem::Fn(_))) {
+        if block
+            .items
+            .iter()
+            .any(|member| !matches!(member, syn::ImplItem::Fn(_)))
+        {
             return Err(format!(
                 "{mod_id}: {module}: `impl {}` adds more than methods to a game type",
                 block.self_ty.to_token_stream()
@@ -82,10 +91,15 @@ fn extension_traits(
         let mut declared = Vec::new();
         let mut defined = Vec::new();
         for member in &block.items {
-            let syn::ImplItem::Fn(method) = member else { unreachable!() };
+            let syn::ImplItem::Fn(method) = member else {
+                unreachable!()
+            };
             let sig = &method.sig;
-            let attrs: Vec<_> =
-                method.attrs.iter().filter(|a| !a.path().is_ident("inline")).collect();
+            let attrs: Vec<_> = method
+                .attrs
+                .iter()
+                .filter(|a| !a.path().is_ident("inline"))
+                .collect();
             let body = &method.block;
             declared.push(quote!(#sig;));
             defined.push(quote!(#(#attrs)* #sig #body));
@@ -184,7 +198,10 @@ fn with_imports(text: &str, traits: &[String]) -> Result<String, String> {
     let inner: Vec<_> = file.attrs.iter().map(|a| a.to_token_stream()).collect();
     let uses = traits
         .iter()
-        .map(|t| t.parse::<proc_macro2::TokenStream>().map(|p| quote!(#[allow(unused_imports)] use #p as _;)))
+        .map(|t| {
+            t.parse::<proc_macro2::TokenStream>()
+                .map(|p| quote!(#[allow(unused_imports)] use #p as _;))
+        })
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     let items = &file.items;
@@ -198,7 +215,12 @@ fn with_imports(text: &str, traits: &[String]) -> Result<String, String> {
 fn crate_of(file: &str) -> Result<String, String> {
     if let Some(rest) = file.strip_prefix("crates/horizon-client/src/") {
         let game = rest == "lib.rs" || rest == "game.rs" || rest.starts_with("game/");
-        return Ok(if game { "horizon_client" } else { "horizon_client_lib" }.to_owned());
+        return Ok(if game {
+            "horizon_client"
+        } else {
+            "horizon_client_lib"
+        }
+        .to_owned());
     }
     let name = file
         .strip_prefix("crates/")
@@ -306,18 +328,22 @@ type Hooks = BTreeMap<(String, i64), String>;
 
 fn read_hooks(path: &Path) -> Result<Hooks, String> {
     let of = path.display().to_string();
-    let catalog: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(path).map_err(|e| format!("{of}: {e}"))?,
-    )
-    .map_err(|e| format!("{of}: {e}"))?;
+    let catalog: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(path).map_err(|e| format!("{of}: {e}"))?)
+            .map_err(|e| format!("{of}: {e}"))?;
     let mut hooks = Hooks::new();
-    for hook in catalog["hooks"].as_array().ok_or_else(|| format!("{of}: no hooks"))? {
+    for hook in catalog["hooks"]
+        .as_array()
+        .ok_or_else(|| format!("{of}: no hooks"))?
+    {
         let (Some(name), Some(version), Some(target)) = (
             hook["name"].as_str(),
             hook["version"].as_i64(),
             hook["target"].as_str(),
         ) else {
-            return Err(format!("{of}: a hook without a name, version and target: {hook}"));
+            return Err(format!(
+                "{of}: a hook without a name, version and target: {hook}"
+            ));
         };
         hooks.insert((name.to_owned(), version), target.to_owned());
     }
@@ -337,13 +363,18 @@ fn read_bundle(dir: &Path, hooks: &Hooks) -> Result<Mod, String> {
         .and_then(toml::Value::as_table)
         .ok_or_else(|| format!("{of}: no [mod]"))?;
     if !rows(&manifest, "state", &of)?.is_empty() {
-        return Err(format!("{of}: [[state]] adds fields to the game's types, which a game built once can't take"));
+        return Err(format!(
+            "{of}: [[state]] adds fields to the game's types, which a game built once can't take"
+        ));
     }
     let mut mixins = Vec::new();
     for mut row in rows(&manifest, "injection", &of)? {
         if !row.contains_key("target") {
             let name = text(&row, "hook", &of)?.to_owned();
-            let version = row.get("hook_version").and_then(toml::Value::as_integer).unwrap_or(1);
+            let version = row
+                .get("hook_version")
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(1);
             let target = hooks.get(&(name.clone(), version)).ok_or_else(|| {
                 format!("{of}: the hook {name} (version {version}) is not in the hooks' list")
             })?;
@@ -379,10 +410,14 @@ fn read_mod(dir: &Path, hooks: &Hooks) -> Result<Mod, String> {
         .and_then(toml::Value::as_table)
         .unwrap_or(&empty);
     if !rows(native, "loop", &of)?.is_empty() {
-        return Err(format!("{of}: [[native.loop]] is not taken by this build yet"));
+        return Err(format!(
+            "{of}: [[native.loop]] is not taken by this build yet"
+        ));
     }
     if !rows(native, "state", &of)?.is_empty() {
-        return Err(format!("{of}: [[native.state]] is refused: use an attachment"));
+        return Err(format!(
+            "{of}: [[native.state]] is refused: use an attachment"
+        ));
     }
     Ok(Mod {
         id: text(&manifest, "id", &of)?.to_owned(),
@@ -423,8 +458,9 @@ fn extras(
         let of = &m.id;
         for row in &m.mixins {
             let helper = m.dir.join(text(row, "helper", of)?);
-            let mut texts =
-                vec![fs::read_to_string(&helper).map_err(|e| format!("{}: {e}", helper.display()))?];
+            let mut texts = vec![
+                fs::read_to_string(&helper).map_err(|e| format!("{}: {e}", helper.display()))?,
+            ];
             for (key, value) in row {
                 if !matches!(key.as_str(), "id" | "target" | "kind" | "helper") {
                     strings(value, &mut texts);
@@ -441,17 +477,23 @@ fn extras(
             let path = m.dir.join(text(row, "source", of)?);
             let file = text(row, "file", of)?.to_owned();
             let name = text(row, "name", of)?.to_owned();
-            let source = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let source =
+                fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let (source, added) = extension_traits(of, &name, &source, &own)?;
             let module = module_of(&file)?;
             let krate = crate_of(&file)?;
             let patch_name = patch::patch_crate(CRATE, &krate);
-            let prefix = if module.is_empty() { String::new() } else { format!("{module}::") };
+            let prefix = if module.is_empty() {
+                String::new()
+            } else {
+                format!("{module}::")
+            };
             // By the patch crate's name: a mod's helper may be compiled in another crate's copy.
-            traits
-                .entry(m.id.clone())
-                .or_default()
-                .extend(added.iter().map(|t| format!("{krate}|::{patch_name}::{prefix}{name}::{t}")));
+            traits.entry(m.id.clone()).or_default().extend(
+                added
+                    .iter()
+                    .map(|t| format!("{krate}|::{patch_name}::{prefix}{name}::{t}")),
+            );
             placed.push(serde_json::json!({
                 "crate": krate,
                 "path": module,
@@ -509,13 +551,18 @@ fn run(
     dirs: &[PathBuf],
 ) -> Result<(), String> {
     read_areas(source);
-    let mods = dirs.iter().map(|dir| read_mod(dir, hooks)).collect::<Result<Vec<_>, _>>()?;
+    let mods = dirs
+        .iter()
+        .map(|dir| read_mod(dir, hooks))
+        .collect::<Result<Vec<_>, _>>()?;
     let path = data.join(functions::FILE);
     let index_text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (build, index): (_, functions::FunctionIndex) =
         point_shape::build_data::read(functions::FILE, &index_text)
             .map_err(|e| format!("{}: {e}", path.display()))?;
-    let index = index.checked().map_err(|e| format!("{}: {e}", path.display()))?;
+    let index = index
+        .checked()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
 
     let mut targets = Vec::new();
     // Who asked for each target, for the install's refusal message.
@@ -530,22 +577,34 @@ fn run(
     let mut traits = BTreeMap::new();
     let mut placed = Vec::new();
     let extras = extras(&mods, &mut traits, &mut placed)?;
-    let generated = patch::generate(source, CRATE, &targets, &extras, &index).map_err(|refused| {
-        refused
-            .iter()
-            .map(|r| {
-                let owners = asked.get(&r.target).map(|ids| ids.join(", ")).unwrap_or_default();
-                format!("{}: {owners}: {}: {}", r.code, r.target, r.why)
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    })?;
+    let generated =
+        patch::generate(source, CRATE, &targets, &extras, &index).map_err(|refused| {
+            refused
+                .iter()
+                .map(|r| {
+                    let owners = asked
+                        .get(&r.target)
+                        .map(|ids| ids.join(", "))
+                        .unwrap_or_default();
+                    format!("{}: {owners}: {}: {}", r.code, r.target, r.why)
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })?;
 
     // The workspace horizon-mixins plans against: one patch crate per game crate with copies.
     let workspace = out.join("patch-workspace");
     let _ = fs::remove_dir_all(&workspace);
-    let names: Vec<&str> = generated.libs.iter().map(|(name, _)| name.as_str()).collect();
-    let members = names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", ");
+    let names: Vec<&str> = generated
+        .libs
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect();
+    let members = names
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
     write(
         &workspace.join("Cargo.toml"),
         &format!("[workspace]\nmembers = [{members}]\nresolver = \"2\"\n"),
@@ -554,7 +613,10 @@ fn run(
         .iter()
         .map(|n| format!("\n[[package]]\nname = \"{n}\"\nversion = \"0.0.0\"\n"))
         .collect();
-    write(&workspace.join("Cargo.lock"), &format!("version = 4\n{packages}"))?;
+    write(
+        &workspace.join("Cargo.lock"),
+        &format!("version = 4\n{packages}"),
+    )?;
     write(&workspace.join(".horizon-revision"), &build.commit)?;
     for (name, lib) in &generated.libs {
         let package = workspace.join(name);
@@ -568,8 +630,11 @@ fn run(
     }
 
     // Each mod's rows, aimed at the copies, as the tool's bundles.
-    let ids: BTreeMap<&str, &str> =
-        generated.patched.iter().map(|p| (p.target.as_str(), p.id.as_str())).collect();
+    let ids: BTreeMap<&str, &str> = generated
+        .patched
+        .iter()
+        .map(|p| (p.target.as_str(), p.id.as_str()))
+        .collect();
     let bundles = out.join("patch-mods");
     let _ = fs::remove_dir_all(&bundles);
     for m in mods.iter().filter(|m| !m.mixins.is_empty()) {
@@ -584,7 +649,8 @@ fn run(
                 .ok_or_else(|| format!("{}: {target}: no copy was made", m.id))?;
             row.insert("target".into(), (*copy).into());
             let from = m.dir.join(&helper);
-            let bytes = fs::read_to_string(&from).map_err(|e| format!("{}: {e}", from.display()))?;
+            let bytes =
+                fs::read_to_string(&from).map_err(|e| format!("{}: {e}", from.display()))?;
             let all = traits.get(&m.id).cloned().unwrap_or_default();
             let here = target.split("::").next().unwrap_or_default();
             let bytes = import_traits(&bytes, &in_crate(&all, here))

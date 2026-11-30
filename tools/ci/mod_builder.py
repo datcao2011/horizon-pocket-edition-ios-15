@@ -64,7 +64,9 @@ PINNED_NS = PINNED * 1_000_000_000
 # Not the source: git's own files and what Cargo writes. Only at the top of the tree.
 SKIPPED = (".git", "target")
 GAME = "horizon-ios-game"
-MOD = "hmod-"
+# A mod's package: a catalog mod's (`hmod-<id>`), or an older-format mod's patched copies
+# (`horizon_patch`, `horizon_patch_client_lib`, ...: tools/older_mod_wire.py).
+MOD = ("hmod-", "horizon_patch")
 # What a compiled game depends on besides the source, the compiler and Xcode: the settings the
 # workflow builds with. Cargo itself compiles again a crate whose `env!` value changed; this is the
 # whole build's, checked before anything is taken.
@@ -80,7 +82,7 @@ SETTINGS = (
 # SHA-256 of the file with LF line ends. When ios.yml changes, read mod-builder.yml against it,
 # then record the new hash here: the self-test fails until then.
 MIRRORED = {
-    ".github/workflows/ios.yml": "089ca1698aeba65a557f42dfebc26d166c1f910ac23d851a72853afde465e3d8",
+    ".github/workflows/ios.yml": "313a10a198d26840a0df9c60af394c4292f4c30deb919d07aef750e4dd5b626d",
 }
 
 
@@ -810,6 +812,16 @@ def self_test() -> None:
     ])
     assert lock_differences(base, base) == []
     assert lock_differences(base, added) == [], lock_differences(base, added)
+    # An older-format mod's patched copies (tools/older_mod_wire.py): its packages are mods too.
+    patched = "version = 4\n\n" + "".join([
+        package("horizon-ios-game", "0.1.0", ["horizon-world", "horizon_patch", "serde"], source=None),
+        package("horizon-world", "0.1.0", ["rand", "serde"], source=None),
+        package("horizon_patch", "0.0.0", ["horizon-world", "horizon_patch_client_lib"], source=None),
+        package("horizon_patch_client_lib", "0.0.0", ["serde"], source=None),
+        package("rand", "0.8.5"),
+        package("serde", "1.0.200"),
+    ])
+    assert lock_differences(base, patched) == [], lock_differences(base, patched)
     # A mod that brings a second version of a crate: the game's own dependency is written with
     # its version from then on, and is the same package.
     second = added.replace(package("rand", "0.8.5"), package("rand", "0.8.5") + package("rand", "0.9.0")) \

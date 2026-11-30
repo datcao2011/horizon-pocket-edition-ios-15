@@ -303,15 +303,16 @@ impl Source {
         // Horizon PE: the game crate holds its game module and a glob of horizon_client_lib
         // (`pub use horizon_client_lib::*`): a module of the game crate's that is not its game
         // module is horizon_client_lib's.
-        if !self.parsed.contains_key(path) && !self.files.contains_key(path) {
-            if let Some(rest) = path.strip_prefix("horizon_client::") {
-                if rest != "game" && !rest.starts_with("game::") {
-                    let lower = format!("horizon_client_lib::{rest}");
-                    if let Ok(module) = self.module(&lower) {
-                        let items = module.items.clone();
-                        self.parsed.insert(path.to_owned(), Module { items });
-                    }
-                }
+        if !self.parsed.contains_key(path)
+            && !self.files.contains_key(path)
+            && let Some(rest) = path.strip_prefix("horizon_client::")
+            && rest != "game"
+            && !rest.starts_with("game::")
+        {
+            let lower = format!("horizon_client_lib::{rest}");
+            if let Ok(module) = self.module(&lower) {
+                let items = module.items.clone();
+                self.parsed.insert(path.to_owned(), Module { items });
             }
         }
         if !self.parsed.contains_key(path) {
@@ -1050,7 +1051,11 @@ pub fn generate(
             Ok((path, tokens)) => {
                 // Horizon PE: in the mirror of the crate the module's file is in (a lower
                 // crate's support module is compiled with that crate's copies, which call it).
-                let krate = path.split("::").next().unwrap_or("horizon_client").to_owned();
+                let krate = path
+                    .split("::")
+                    .next()
+                    .unwrap_or("horizon_client")
+                    .to_owned();
                 let mut node = trees.entry(krate).or_default();
                 for segment in path.split("::").skip(1) {
                     node = node.children.entry(segment.to_owned()).or_default();
@@ -1517,7 +1522,10 @@ fn mirror(
         .into_iter()
         .filter(|(ident, cfg)| cfg.is_empty() || !unconditional.contains(&ident.to_string()))
         .filter(|(ident, cfg)| {
-            let cfg: Vec<String> = cfg.iter().map(|a| a.to_token_stream().to_string()).collect();
+            let cfg: Vec<String> = cfg
+                .iter()
+                .map(|a| a.to_token_stream().to_string())
+                .collect();
             seen.insert((ident.to_string(), cfg))
         })
         .map(|(ident, cfg)| quote!(#(#cfg)* pub use #original::#ident;));

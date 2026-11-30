@@ -117,7 +117,8 @@ impl Survey {
             .collect();
         for pair in words.windows(2) {
             if pair[0] == "fn" {
-                self.trait_methods.insert(pair[1].trim_start_matches("r#").to_owned());
+                self.trait_methods
+                    .insert(pair[1].trim_start_matches("r#").to_owned());
             }
         }
         if text.contains("Deref") {
@@ -189,7 +190,11 @@ fn target_parts(target: &str) -> (Option<String>, String) {
             _ => {}
         }
     }
-    let parts: Vec<&str> = plain.split("::").map(str::trim).filter(|p| !p.is_empty()).collect();
+    let parts: Vec<&str> = plain
+        .split("::")
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
     let name = parts.last().map_or(String::new(), |p| (*p).to_owned());
     let owner = parts
         .len()
@@ -207,7 +212,10 @@ fn target_calls(items: &[syn::Item], targets: &[(Option<String>, String)], calls
         match item {
             syn::Item::Fn(f) => {
                 let name = f.sig.ident.to_string();
-                if targets.iter().any(|(owner, n)| owner.is_none() && *n == name) {
+                if targets
+                    .iter()
+                    .any(|(owner, n)| owner.is_none() && *n == name)
+                {
                     calls.visit_block(&f.block);
                 }
             }
@@ -216,7 +224,10 @@ fn target_calls(items: &[syn::Item], targets: &[(Option<String>, String)], calls
                 for item in &i.items {
                     if let syn::ImplItem::Fn(f) = item {
                         let name = f.sig.ident.to_string();
-                        if targets.iter().any(|(o, n)| *n == name && o.is_some() && *o == owner) {
+                        if targets
+                            .iter()
+                            .any(|(o, n)| *n == name && o.is_some() && *o == owner)
+                        {
                             calls.visit_block(&f.block);
                         }
                     }
@@ -234,11 +245,47 @@ fn target_calls(items: &[syn::Item], targets: &[(Option<String>, String)], calls
 
 /// The std prelude's names (2021 and 2024): an item of one of these names stays as it is.
 const PRELUDE: &[&str] = &[
-    "Option", "Some", "None", "Result", "Ok", "Err", "Vec", "String", "Box", "ToString",
-    "ToOwned", "Clone", "Copy", "Send", "Sync", "Sized", "Unpin", "Default", "Drop", "Eq",
-    "PartialEq", "Ord", "PartialOrd", "Fn", "FnMut", "FnOnce", "Iterator", "IntoIterator",
-    "DoubleEndedIterator", "ExactSizeIterator", "Extend", "From", "Into", "TryFrom", "TryInto",
-    "AsRef", "AsMut", "FromIterator", "drop", "Future", "IntoFuture",
+    "Option",
+    "Some",
+    "None",
+    "Result",
+    "Ok",
+    "Err",
+    "Vec",
+    "String",
+    "Box",
+    "ToString",
+    "ToOwned",
+    "Clone",
+    "Copy",
+    "Send",
+    "Sync",
+    "Sized",
+    "Unpin",
+    "Default",
+    "Drop",
+    "Eq",
+    "PartialEq",
+    "Ord",
+    "PartialOrd",
+    "Fn",
+    "FnMut",
+    "FnOnce",
+    "Iterator",
+    "IntoIterator",
+    "DoubleEndedIterator",
+    "ExactSizeIterator",
+    "Extend",
+    "From",
+    "Into",
+    "TryFrom",
+    "TryInto",
+    "AsRef",
+    "AsMut",
+    "FromIterator",
+    "drop",
+    "Future",
+    "IntoFuture",
 ];
 
 impl Widen<'_> {
@@ -292,8 +339,8 @@ impl Widen<'_> {
                     self.named(&t.ident, &t.vis, next);
                 }
                 syn::Item::Impl(i) if i.trait_.is_none() => {
-                    let derefs = type_name(&i.self_ty)
-                        .is_none_or(|name| self.survey.deref.contains(&name));
+                    let derefs =
+                        type_name(&i.self_ty).is_none_or(|name| self.survey.deref.contains(&name));
                     for item in &i.items {
                         if let syn::ImplItem::Fn(f) = item {
                             let name = f.sig.ident.to_string();
@@ -333,7 +380,8 @@ impl Widen<'_> {
                                 syn::Visibility::Restricted(r) => r.pub_token.span.start(),
                                 _ => u.use_token.span.start(),
                             };
-                            self.edits.push(Edit::Text(from, u.semi_token.span.end(), text));
+                            self.edits
+                                .push(Edit::Text(from, u.semi_token.span.end(), text));
                         }
                         _ => {}
                     }
@@ -451,14 +499,21 @@ fn main() {
     wanted.extend(calls.0);
     // Every source, the DIRs among them (a folder listed twice, or inside another, is read once).
     let mut read = Vec::new();
-    for dir in dirs.iter().cloned().chain(sources.iter().map(PathBuf::from)) {
+    for dir in dirs
+        .iter()
+        .cloned()
+        .chain(sources.iter().map(PathBuf::from))
+    {
         if !dir.is_dir() {
             eprintln!("horizon-pe-widen: {} is not a folder", dir.display());
             std::process::exit(1);
         }
         files(&dir, &mut read);
     }
-    let read: BTreeSet<PathBuf> = read.into_iter().filter_map(|f| f.canonicalize().ok()).collect();
+    let read: BTreeSet<PathBuf> = read
+        .into_iter()
+        .filter_map(|f| f.canonicalize().ok())
+        .collect();
     let mut survey = Survey::default();
     let mut unread = 0usize;
     for file in &read {
@@ -522,9 +577,11 @@ fn main() {
                     let at = offset(&text, &lines, *at);
                     (at, at, "pub ")
                 }
-                Edit::Replace(from, to) => {
-                    (offset(&text, &lines, *from), offset(&text, &lines, *to), "pub")
-                }
+                Edit::Replace(from, to) => (
+                    offset(&text, &lines, *from),
+                    offset(&text, &lines, *to),
+                    "pub",
+                ),
                 Edit::Text(from, to, with) => (
                     offset(&text, &lines, *from),
                     offset(&text, &lines, *to),

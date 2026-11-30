@@ -71,7 +71,9 @@ mod tests {
             "# the hooks\nhorizon_client::game::native_compat::Game<'_>::native_key\n\n  a::b::f  # one more\n",
         );
         assert_eq!(only.len(), 2);
-        assert!(only.contains(&plain("horizon_client::game::native_compat::Game::native_key")));
+        assert!(only.contains(&plain(
+            "horizon_client::game::native_compat::Game::native_key"
+        )));
         assert!(only.contains(&plain("a :: b :: f")));
         assert!(!only.contains(&plain("a::b::g")));
         assert_eq!(plain("m::<T as Trait<'_>>::f"), "m::::f");
