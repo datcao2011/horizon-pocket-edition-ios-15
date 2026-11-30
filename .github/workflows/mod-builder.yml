@@ -470,10 +470,11 @@ jobs:
           for asked in ${OLDER//,/ }; do
             dirs+=("$RUNNER_TEMP/all/${asked%@*}")
           done
-          # The phone's program, with the features the app builds its game with.
+          # The phone's program, with the features the app builds its game with. (The step's
+          # shell stops at a failed command: its code is caught, so the logs below are shown.)
+          code=0
           bash tools/older_mod_apply.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/prepared" crates/horizon-ios-game \
-            audio,horizon-extras "$RUNNER_TEMP/work" "${dirs[@]}"
-          code=$?
+            audio,horizon-extras "$RUNNER_TEMP/work" "${dirs[@]}" || code=$?
           if [ "$code" != 0 ]; then
             for log in patch mixins wire; do
               [ -f "$RUNNER_TEMP/work/$log.log" ] && { echo "--- $log"; tail -n 30 "$RUNNER_TEMP/work/$log.log"; }
