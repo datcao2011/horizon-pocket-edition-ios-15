@@ -768,7 +768,11 @@ mod tests {
             // No Markdown marks are left on the page.
             for line in &page {
                 if let Line::Text(words) | Line::Item(words) = line {
-                    assert!(!words.contains("**") && !words.contains('`'), "{}: {words}", p.id);
+                    assert!(
+                        !words.contains("**") && !words.contains('`'),
+                        "{}: {words}",
+                        p.id
+                    );
                 }
             }
             let expected = (p.id == "held_item_info").then_some(Unfinished::Parts);

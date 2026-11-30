@@ -1047,8 +1047,8 @@ impl Game<'_> {
     fn prefer_display_rate(&self, limit: i32, highest: f64) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static ASKED: AtomicU32 = AtomicU32::new(0);
-        let generated =
-            self.settings.horizon.frame_generation != horizon_client::graphics::FrameGeneration::Off;
+        let generated = self.settings.horizon.frame_generation
+            != horizon_client::graphics::FrameGeneration::Off;
         let rate = horizon_client::window::display_rate_for(limit, generated, highest) as f32;
         if ASKED.load(Ordering::Relaxed) != rate.to_bits()
             && horizon_gamecontroller::prefer_frame_rate(rate)
