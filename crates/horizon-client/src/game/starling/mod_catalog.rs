@@ -2298,6 +2298,7 @@ impl Game<'_> {
 
     /// Horizon PE: a wheel (a mouse's, or the virtual mouse's two fingers) scrolls the list,
     /// or the page open over it, as a finger's drag does. False while the catalog is shut.
+    #[cfg(target_os = "ios")]
     pub(super) fn catalog_wheel(&mut self, delta: &winit::event::MouseScrollDelta) -> bool {
         if !self.catalog.shown {
             return false;

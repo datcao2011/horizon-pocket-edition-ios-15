@@ -500,6 +500,7 @@ impl Game<'_> {
     }
 
     /// Horizon PE: the card is open over the title.
+    #[cfg(target_os = "ios")]
     pub(super) fn update_offer_open(&self) -> bool {
         self.update_offer_shown().is_some()
     }
