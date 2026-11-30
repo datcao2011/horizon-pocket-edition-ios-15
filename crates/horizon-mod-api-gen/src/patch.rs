@@ -1322,6 +1322,52 @@ pub fn idents_in(tokens: &proc_macro2::TokenStream, out: &mut BTreeSet<String>) 
     }
 }
 
+/// Horizon PE: horizon-mixins' own local binding, the value a cancelling injection returns
+/// (`__horizon_mixins_return`), given a name of this tool's in a patch crate's copies. Mods
+/// applied to the source before it was staged (the Mods edition's, by horizon-mixins) leave it
+/// in the functions they changed; horizon-mixins keeps the prefix for what it generates and
+/// refuses a function that has it already (`E_RESERVED_NAME`), so a player's mod could not
+/// change such a function too. The binding is the function's own, so its name changes nothing.
+pub fn rename_applied_returns(text: &str) -> String {
+    const APPLIED: &str = "__horizon_mixins_return";
+    const OURS: &str = "__horizon_pe_applied_return";
+    let ident = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(APPLIED) {
+        let before = rest[..at].chars().next_back();
+        let after = rest[at + APPLIED.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        // Only the name itself: a longer one that starts or ends with it stays as it is.
+        out.push_str(if ident(before) || ident(after) {
+            APPLIED
+        } else {
+            OURS
+        });
+        rest = &rest[at + APPLIED.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod applied_returns {
+    #[test]
+    fn an_applied_return_is_renamed_in_a_copy() {
+        let copy = "if let ::core::ops::ControlFlow::Break(__horizon_mixins_return) = { f() } \
+                    { return __horizon_mixins_return; }";
+        assert_eq!(
+            super::rename_applied_returns(copy),
+            "if let ::core::ops::ControlFlow::Break(__horizon_pe_applied_return) = { f() } \
+             { return __horizon_pe_applied_return; }"
+        );
+        // A longer name that only starts or ends the same stays.
+        let other = "let __horizon_mixins_return_2 = 1; let x__horizon_mixins_return = 2;";
+        assert_eq!(super::rename_applied_returns(other), other);
+        assert_eq!(super::rename_applied_returns("fn f() {}"), "fn f() {}");
+    }
+}
+
 /// The patch crate that mirrors `source_crate`: `krate` itself for the game crate, and
 /// `krate_<crate>` for a lower one (`horizon_patch_client_lib` for `horizon_client_lib`).
 pub fn patch_crate(krate: &str, source_crate: &str) -> String {

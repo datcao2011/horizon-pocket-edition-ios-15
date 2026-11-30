@@ -626,7 +626,9 @@ fn run(
                 "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"src/lib.rs\"\n"
             ),
         )?;
-        write(&package.join("src/lib.rs"), lib)?;
+        // A function the edition's own mods changed already keeps horizon-mixins' local binding:
+        // renamed, so a player's mod may change it too (patch::rename_applied_returns).
+        write(&package.join("src/lib.rs"), &patch::rename_applied_returns(lib))?;
     }
 
     // Each mod's rows, aimed at the copies, as the tool's bundles.
