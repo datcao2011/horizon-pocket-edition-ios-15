@@ -14,6 +14,10 @@
 //! Its notes scroll under a finger, between its title and "Got it", which stay where they are:
 //! a release that carries earlier ones' notes (`whats_new::Earlier`) has more to say than a
 //! phone's screen is tall. While there is more below, the card says so beside the button.
+//!
+//! A release that added mods to the Catalog (`Notes::mods_list`) has a "New mods" button at the
+//! card's other corner: the card then lists them (`whats_new::new_mods`), and "Back" returns to
+//! the notes.
 use super::Game;
 use horizon_client::{
     hud::HudBatch,
@@ -22,6 +26,7 @@ use horizon_client::{
     ui_theme::{Face, Ui, color},
     whats_new::{self, Notes},
 };
+use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use winit::event::{Touch, TouchPhase};
@@ -49,6 +54,13 @@ struct Card {
     most: f32,
     /// The finger that scrolls, and where it last was (UI units down the screen).
     drag: Option<(u64, f32)>,
+    /// The card lists the mods the release added, not its notes.
+    mods: bool,
+    /// The "New mods" (or "Back") button as last drawn, and the finger that went down on it.
+    mods_button: Option<[f32; 4]>,
+    mods_finger: Option<u64>,
+    /// The ids of the mods in this app, read once: the list says so of them.
+    built: Option<BTreeSet<String>>,
 }
 
 /// The card is one for the whole app, as the title screen is.
@@ -62,6 +74,10 @@ static CARD: Mutex<Card> = Mutex::new(Card {
     scroll: 0.0,
     most: 0.0,
     drag: None,
+    mods: false,
+    mods_button: None,
+    mods_finger: None,
+    built: None,
 });
 
 fn card() -> std::sync::MutexGuard<'static, Card> {
@@ -103,10 +119,10 @@ impl Line {
 }
 
 /// The lines of `parts` (a heading and its items each), the items wrapped to `room`.
-fn lay_out(
+fn lay_out<S: AsRef<str>>(
     ui: &Ui,
     lines: &mut Vec<Line>,
-    parts: &[(&'static str, &'static [&'static str])],
+    parts: &[(&'static str, &[S])],
     room: f32,
 ) {
     for &(heading, items) in parts {
@@ -118,6 +134,7 @@ fn lay_out(
         }
         lines.push(Line::Heading(heading));
         for item in items {
+            let item = item.as_ref();
             let mut line = String::new();
             let mut first = true;
             for word in item.split(' ') {
@@ -153,6 +170,10 @@ const ITEM: [f32; 2] = [17.0, 26.0];
 const EARLIER: [f32; 2] = [21.0, 50.0];
 /// What the card says beside its button while notes are below what shows.
 const MORE: &str = "Scroll down for more";
+/// The heading of the card's list of the mods the release added, and what it says first.
+const MODS_HEADING: &str = "New in the Catalog";
+const MODS_INTRO: &str = "Find them in the Catalog, under Older. Install one, then tap Build \
+                          on the Mods page to add it to the app.";
 
 impl Game<'_> {
     /// The notes to show now: over the title's main page only, and not over the catalog or the
@@ -181,22 +202,39 @@ impl Game<'_> {
         let card_w = (w - 48.0).min(CARD_W);
         let room = card_w - 2.0 * PAD - ITEM_INDENT;
         let mut lines = Vec::new();
-        let parts = [
-            ("Controls", notes.controls),
-            ("New", notes.new),
-            ("Fixed", notes.fixed),
-        ];
-        lay_out(&ui, &mut lines, &parts, room);
-        // The releases before, the newest first, each under its own title.
-        for earlier in notes.earlier {
-            lines.push(Line::Gap(12.0));
-            lines.push(Line::Earlier(earlier.heading));
+        let listing = notes.mods_list && card().mods;
+        if listing {
+            // The mods the release added, by name, each with its build time.
+            let built = card()
+                .built
+                .get_or_insert_with(|| {
+                    super::native_builds_ios::built_mods()
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect()
+                })
+                .clone();
+            let mut items = vec![MODS_INTRO.to_owned()];
+            items.extend(whats_new::new_mods(&built));
+            lay_out(&ui, &mut lines, &[(MODS_HEADING, items.as_slice())], room);
+        } else {
             let parts = [
-                ("Controls", earlier.controls),
-                ("New", earlier.new),
-                ("Fixed", earlier.fixed),
+                ("Controls", notes.controls),
+                ("New", notes.new),
+                ("Fixed", notes.fixed),
             ];
             lay_out(&ui, &mut lines, &parts, room);
+            // The releases before, the newest first, each under its own title.
+            for earlier in notes.earlier {
+                lines.push(Line::Gap(12.0));
+                lines.push(Line::Earlier(earlier.heading));
+                let parts = [
+                    ("Controls", earlier.controls),
+                    ("New", earlier.new),
+                    ("Fixed", earlier.fixed),
+                ];
+                lay_out(&ui, &mut lines, &parts, room);
+            }
         }
         let body: f32 = lines.iter().map(Line::height).sum();
         // The title above the notes and the button under them stay; the notes take what is
@@ -279,10 +317,31 @@ impl Game<'_> {
             BUTTON[0],
             BUTTON[1],
         ];
-        // More notes are below what shows: said beside the button until the end is reached.
+        // "New mods", or "Back" from their list, at the card's other corner.
+        let mods_button = notes
+            .mods_list
+            .then_some([x + PAD, button[1], BUTTON[0], BUTTON[1]]);
+        // More is below what shows: said beside the button until the end is reached, between
+        // the two buttons when there are two (where it fits).
         if scroll < most - 1.0 {
             let ty = button[1] + (BUTTON[1] - 15.0) / 2.0 - 3.0;
-            ui.text(Face::Regular, 15.0, x + PAD, ty, color::MUTED, MORE);
+            let from = mods_button.map_or(x + PAD, |b| b[0] + b[2] + 14.0);
+            if ui.measure(Face::Regular, 15.0, MORE) <= button[0] - 14.0 - from {
+                ui.text(Face::Regular, 15.0, from, ty, color::MUTED, MORE);
+            }
+        }
+        if let Some(b) = mods_button {
+            ui.rounded(b[0], b[1], b[2], b[3], 12.0, color::hover());
+            ui.border(b[0], b[1], b[2], b[3], 12.0, color::border());
+            let label = if listing { "Back" } else { "New mods" };
+            ui.text_centered(
+                Face::Semibold,
+                18.0,
+                b[0] + b[2] / 2.0,
+                b[1] + (b[3] - 18.0) / 2.0 - 2.0,
+                color::text(),
+                label,
+            );
         }
         // Pale until it answers.
         let fill = if ready {
@@ -300,7 +359,9 @@ impl Game<'_> {
             "Got it",
         );
         ui.finish();
-        card().button = Some(button);
+        let mut card = card();
+        card.button = Some(button);
+        card.mods_button = mods_button;
     }
 
     /// While the card shows it takes every touch. Only a finger that went down on "Got it" and
@@ -314,16 +375,20 @@ impl Game<'_> {
         let d = (w as f32 / 1040.0).min(h as f32 / 700.0).clamp(1.0, 4.0);
         let p = [touch.location.x as f32 / d, touch.location.y as f32 / d];
         let mut card = card();
-        let on_button = card.button.is_some_and(|r| {
+        let inside = |r: [f32; 4]| {
             p[0] >= r[0] && p[0] <= r[0] + r[2] && p[1] >= r[1] && p[1] <= r[1] + r[3]
-        });
+        };
+        let on_button = card.button.is_some_and(inside);
+        let on_mods = card.mods_button.is_some_and(inside);
         let ready = card.since.is_some_and(|since| since.elapsed() >= HOLD);
         let drags = card.drag.is_some_and(|(id, _)| id == touch.id);
         match touch.phase {
             TouchPhase::Started => {
                 if on_button && ready {
                     card.finger = Some(touch.id);
-                } else if !on_button && card.drag.is_none() {
+                } else if on_mods && ready {
+                    card.mods_finger = Some(touch.id);
+                } else if !on_button && !on_mods && card.drag.is_none() {
                     // Anywhere else a finger takes hold of the notes.
                     card.drag = Some((touch.id, p[1]));
                 }
@@ -340,6 +405,9 @@ impl Game<'_> {
                 if card.finger == Some(touch.id) {
                     card.finger = None;
                 }
+                if card.mods_finger == Some(touch.id) {
+                    card.mods_finger = None;
+                }
                 if drags {
                     card.drag = None;
                 }
@@ -347,6 +415,15 @@ impl Game<'_> {
             TouchPhase::Ended => {
                 if drags {
                     card.drag = None;
+                }
+                // "New mods" or "Back": the other page, from its top.
+                if card.mods_finger == Some(touch.id) {
+                    card.mods_finger = None;
+                    if on_mods {
+                        card.mods = !card.mods;
+                        card.scroll = 0.0;
+                        card.drag = None;
+                    }
                 }
                 if card.finger == Some(touch.id) {
                     card.finger = None;
@@ -356,6 +433,8 @@ impl Game<'_> {
                         card.button = None;
                         card.scroll = 0.0;
                         card.drag = None;
+                        card.mods = false;
+                        card.mods_button = None;
                         if let Err(e) = std::fs::write(seen_path(), notes.version) {
                             log::warn!("Horizon PE: notes of {} show again: {e}", notes.version);
                         }
@@ -407,6 +486,8 @@ impl Game<'_> {
             card.finger = None;
             card.scroll = 0.0;
             card.drag = None;
+            card.mods = false;
+            card.mods_finger = None;
         }
         true
     }
