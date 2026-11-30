@@ -376,6 +376,8 @@ def adapt(text, source, modules):
 
     # A mob's extra parts gained a flag; a binding spells the type as its helper does (CHANGED).
     text = re.sub(r"(\[f32;\s*4\],\s*u32,\s*u32)\)\]", r"\1, bool)]", text)
+    # An item's use animation is core's (CHANGED), in a binding as in its helper.
+    text = re.sub(r"\bhorizon_world::consumable::UseAnimation\b", "horizon_core::use_animation::UseAnimation", text)
     # Treefall's helper takes the game by `&mut` now (CHANGED), and so does the target.
     text = re.sub(
         r'(helper = "speed\.rs"\s*bindings = \[\s*\{ name = "game", ty = ")&crate::game::Game',

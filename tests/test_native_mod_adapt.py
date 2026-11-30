@@ -499,6 +499,26 @@ class UseAnimation(unittest.TestCase):
         )
 
 
+class UseAnimationBinding(unittest.TestCase):
+    def test_a_binding_names_the_use_animation_as_its_helper_does(self):
+        import tempfile
+
+        manifest = (
+            '[[injection]]\nid = "legacy_sword_animation"\nkind = "HEAD"\n'
+            'target = "horizon_client::game::native_hooks::Game<\'_>::native_use_animation"\n'
+            'helper = "legacy_sword_animation.rs"\nbindings = [\n'
+            '  { name = "animation", ty = "&mut horizon_world::consumable::UseAnimation", value = "&mut *animation" },\n]\n'
+        )
+        with tempfile.TemporaryDirectory() as root:
+            for crate_root in adapt.ROOTS.values():
+                path = Path(root) / crate_root
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("")
+            new = adapt.adapt(manifest, Path(root), {})
+        self.assertIn('ty = "&mut horizon_core::use_animation::UseAnimation"', new)
+        self.assertNotIn("horizon_world::consumable", new)
+
+
 class GameQueues(unittest.TestCase):
     def test_viahorizons_outgoing_worker_gives_way_to_the_games_queue(self):
         new = adapt.game_queues(OUTGOING_WORKER, Path("viahorizon/capture_session.rs"))
