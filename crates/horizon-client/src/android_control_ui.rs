@@ -4615,6 +4615,21 @@ impl TouchUi {
     }
 }
 
+/// Horizon PE: whether the layout editor shows built-in control `c` and lets it be picked: one
+/// of what this app has (`TouchControls::in_app`: voice chat, a zoom or waypoint mod built in),
+/// shown, or hidden while the editor shows hidden ones. GoyControl's style has its joystick only.
+fn hud_editor_lists(
+    tc: &crate::android_controls::TouchControls,
+    ed: &crate::android_controls::Editor,
+    c: crate::android_controls::Control,
+) -> bool {
+    use crate::android_controls::{Control, ControlStyle};
+    if tc.settings.control_style == ControlStyle::GoyControl && c != Control::Move {
+        return false;
+    }
+    tc.in_app(c) && (tc.visible(c) || ed.show_hidden)
+}
+
 fn push_undo_snapshot(
     ed: &mut crate::android_controls::Editor,
     current: &crate::android_controls::Settings,
@@ -5028,13 +5043,10 @@ pub fn draw_hud_editor(
     // 3. Draw Built-in Controls (MCPE Style or GoyControl Joystick)
     let mut selected_rect_and_title: Option<([f32; 4], String)> = None;
     for c in Control::ALL {
-        if tc.settings.control_style == ControlStyle::GoyControl && c != Control::Move {
+        if !hud_editor_lists(tc, ed, c) {
             continue;
         }
         let vis = tc.visible(c);
-        if !vis && !ed.show_hidden {
-            continue;
-        }
         let p = tc.placement(c);
         let [nx, ny, nw, nh] = p.rect(tc.aspect());
         let [rx, ry, rw, rh] = [nx * w, ny * h, nw * w, nh * h];
@@ -8536,11 +8548,7 @@ pub fn touch_hud_editor(
         }
 
         for &c in Control::ALL.iter().rev() {
-            if tc.settings.control_style == ControlStyle::GoyControl && c != Control::Move {
-                continue;
-            }
-            let vis = tc.visible(c);
-            if !vis && !ed.show_hidden {
+            if !hud_editor_lists(tc, &ed, c) {
                 continue;
             }
             let pl = tc.placement(c);
@@ -8677,6 +8685,46 @@ mod tests {
             start,
             &mut settings,
         );
+    }
+
+    /// Horizon PE: the layout editor shows and picks only the controls of what the app has: the
+    /// zoom and waypoint buttons where a zoom or waypoint mod is built in, the microphone where
+    /// there is voice chat; hidden ones shown or not.
+    #[test]
+    fn the_layout_editor_has_only_the_controls_of_what_the_app_has() {
+        use crate::android_controls::{Control, ControlStyle, TouchControls};
+        let mut tc = TouchControls::default();
+        tc.viewport(2532, 1170);
+        tc.open_editor();
+        let lists = |tc: &TouchControls, c| hud_editor_lists(tc, tc.editor.as_ref().unwrap(), c);
+        assert!(tc.editor.as_ref().unwrap().show_hidden);
+        let extra = [
+            Control::Voice,
+            Control::Zoom,
+            Control::Waypoints,
+            Control::AddWaypoint,
+        ];
+        for c in extra {
+            assert!(!lists(&tc, c), "{c:?}");
+        }
+        assert!(lists(&tc, Control::Jump) && lists(&tc, Control::Perspective));
+        // Built in: listed, a mod on or off (hidden ones are shown to be placed).
+        tc.zoom_in_app = true;
+        tc.waypoints_in_app = true;
+        for c in [Control::Zoom, Control::Waypoints, Control::AddWaypoint] {
+            assert!(lists(&tc, c), "{c:?}");
+        }
+        assert!(!lists(&tc, Control::Voice));
+        tc.voice_in_app = true;
+        assert!(lists(&tc, Control::Voice));
+        // Without hidden ones shown: those the player hid are not listed.
+        tc.editor.as_mut().unwrap().show_hidden = false;
+        tc.settings.button_visibility[Control::Zoom as usize] = 2;
+        assert!(!lists(&tc, Control::Zoom) && lists(&tc, Control::Waypoints));
+        // GoyControl's style: its joystick only.
+        tc.editor.as_mut().unwrap().show_hidden = true;
+        tc.settings.control_style = ControlStyle::GoyControl;
+        assert!(lists(&tc, Control::Move) && !lists(&tc, Control::Jump));
     }
 
     /// Horizon PE: each of the Buttons tab's rows is hit where it is drawn: the Hotbar

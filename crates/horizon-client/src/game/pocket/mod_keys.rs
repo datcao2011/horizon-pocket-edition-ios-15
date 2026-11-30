@@ -7,8 +7,10 @@
 //! - The touch controls' Zoom button (held) and the two waypoint buttons (taps): there while a
 //!   mod they are for is in the app and turned on (`ZOOM`, `WAYPOINTS`, `ADD_WAYPOINT`). A mod
 //!   reads its key through `native_mod_key` (the player's choice in Options > Mods, else its
-//!   default), so what is pressed here is that same key by name: the mod can't tell it from a
-//!   keyboard's.
+//!   default), so what is pressed here is that same key by name, and it reaches the mods as a
+//!   keyboard's does (`native_key`): the mod can't tell it from a keyboard's. The game's own
+//!   bindings don't hear it: the button is the mod's, and B (Atlas's and Ayynox's waypoint key)
+//!   is also the game's emote wheel.
 //!
 //! The Mods edition's file of this name also has its controller's binds for these.
 use super::{Game, Screen};
@@ -248,24 +250,15 @@ impl Game<'_> {
     #[allow(dead_code)]
     pub(super) fn mod_key_tap(&mut self, button: &ModButton) {
         for name in self.mod_button_keys(button) {
-            #[cfg(any(target_os = "android", target_os = "ios"))]
-            self.android_custom_token_tap(&name);
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            {
-                self.mod_key_send(&name, true);
-                self.mod_key_send(&name, false);
-            }
+            self.mod_key_send(&name, true);
+            self.mod_key_send(&name, false);
         }
     }
 
-    /// The key by its name (`key.keyboard.z`), as a keyboard's: on a phone the way a custom
-    /// touch button's key goes, so the game and the mods both hear it.
+    /// The key by its name (`key.keyboard.z`) to the mods, as a keyboard's reaches them
+    /// (`native_key`), and to nothing else: the game's own binding of the same key (B's emote
+    /// wheel, a key the player gave to both) is not pressed by a mod's button.
     fn mod_key_send(&mut self, name: &str, down: bool) {
-        #[cfg(any(target_os = "android", target_os = "ios"))]
-        self.android_custom_token_edge(name, down);
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
-        if let Some(code) = horizon_client::keybinds::key_code(name) {
-            self.native_panel_key_event(code, down, false);
-        }
+        self.native_key(name, down);
     }
 }

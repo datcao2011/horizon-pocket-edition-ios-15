@@ -3979,10 +3979,16 @@ mod tests {
             assert_eq!(listed.len(), if voice { 18 } else { 17 });
             let places: Vec<_> = (0..listed.len()).map(editor::palette_rect).collect();
             for (i, a) in places.iter().enumerate() {
-                assert!(a[0] >= 0.0 && a[0] + a[2] <= 1.0 && a[1] + a[3] <= 1.0, "{a:?}");
+                assert!(
+                    a[0] >= 0.0 && a[0] + a[2] <= 1.0 && a[1] + a[3] <= 1.0,
+                    "{a:?}"
+                );
                 for b in &places[i + 1..] {
                     let apart = a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0];
-                    assert!(apart || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1], "{a:?} {b:?}");
+                    assert!(
+                        apart || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1],
+                        "{a:?} {b:?}"
+                    );
                 }
             }
         }
