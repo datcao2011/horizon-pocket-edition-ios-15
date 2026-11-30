@@ -628,7 +628,10 @@ fn run(
         )?;
         // A function the edition's own mods changed already keeps horizon-mixins' local binding:
         // renamed, so a player's mod may change it too (patch::rename_applied_returns).
-        write(&package.join("src/lib.rs"), &patch::rename_applied_returns(lib))?;
+        write(
+            &package.join("src/lib.rs"),
+            &patch::rename_applied_returns(lib),
+        )?;
     }
 
     // Each mod's rows, aimed at the copies, as the tool's bundles.
