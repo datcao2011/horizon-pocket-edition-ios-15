@@ -186,12 +186,18 @@ fn built_catalog_mods() -> BTreeMap<String, String> {
             .and_then(|exe| std::fs::read_to_string(exe.with_file_name(name)).ok())
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        built.extend(info["mods"].as_array().into_iter().flatten().filter_map(|m| {
-            Some((
-                m["id"].as_str()?.to_owned(),
-                m["version"].as_str()?.to_owned(),
-            ))
-        }));
+        built.extend(
+            info["mods"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| {
+                    Some((
+                        m["id"].as_str()?.to_owned(),
+                        m["version"].as_str()?.to_owned(),
+                    ))
+                }),
+        );
     }
     built
 }

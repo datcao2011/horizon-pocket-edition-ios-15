@@ -172,10 +172,7 @@ pub fn needs_full(mods: &[String]) -> Vec<String> {
     needs_full_in(older(), mods)
 }
 
-fn needs_full_in(
-    list: &std::collections::BTreeMap<String, Older>,
-    mods: &[String],
-) -> Vec<String> {
+fn needs_full_in(list: &std::collections::BTreeMap<String, Older>, mods: &[String]) -> Vec<String> {
     let ids: std::collections::BTreeSet<&str> = mods
         .iter()
         .map(|m| id_of(m))
@@ -687,10 +684,7 @@ mod tests {
         assert!(!list["zoom"].full && list["viahorizon"].full);
         let fast = ["zoom@2.0.0".to_owned(), "jei@1.0".to_owned()];
         assert!(needs_full_in(&list, &fast).is_empty());
-        let mixed = [
-            "zoom@2.0.0".to_owned(),
-            "viahorizon@0.8.8-dev".to_owned(),
-        ];
+        let mixed = ["zoom@2.0.0".to_owned(), "viahorizon@0.8.8-dev".to_owned()];
         assert_eq!(needs_full_in(&list, &mixed), ["viahorizon"]);
         assert_eq!(
             full_line(&["ViaHorizon".to_owned()]),
@@ -720,7 +714,11 @@ mod tests {
             assert_eq!(p.versions.len(), 1, "{}", p.id);
             assert_eq!(p.versions[0].version, older()[&p.id].version, "{}", p.id);
             assert_eq!(p.versions[0].game, "26.3", "{}", p.id);
-            assert!(!p.summary.trim().is_empty() && !p.authors.is_empty(), "{}", p.id);
+            assert!(
+                !p.summary.trim().is_empty() && !p.authors.is_empty(),
+                "{}",
+                p.id
+            );
         }
     }
 
@@ -763,7 +761,12 @@ mod tests {
             assert!(names_a_mod(id, &older.version), "{id}@{}", older.version);
         }
         // Left out by the owner: never offered.
-        for out in ["toggle_sprint", "eatinganimation", "serverify", "fence_perch"] {
+        for out in [
+            "toggle_sprint",
+            "eatinganimation",
+            "serverify",
+            "fence_perch",
+        ] {
             assert!(!list.contains_key(out), "{out}");
         }
     }

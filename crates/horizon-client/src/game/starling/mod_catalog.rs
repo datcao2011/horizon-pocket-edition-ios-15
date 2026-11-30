@@ -162,7 +162,9 @@ impl Kinds {
     fn lists(self, project: &Project) -> bool {
         match self {
             Kinds::All => true,
-            Kinds::Native => starling_catalog::is_native_mod(project) && older_of(project).is_none(),
+            Kinds::Native => {
+                starling_catalog::is_native_mod(project) && older_of(project).is_none()
+            }
             Kinds::Content => !starling_catalog::is_native_mod(project),
             Kinds::Older => older_of(project).is_some(),
         }
