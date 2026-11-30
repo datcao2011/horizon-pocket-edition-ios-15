@@ -126,6 +126,7 @@ jobs:
       - name: Every one of them applied at once, as a player's build applies them
         run: |
           set -euo pipefail
+          cp -p "$RUNNER_TEMP/base/Cargo.lock" "$RUNNER_TEMP/clean.lock"
           dirs=()
           for mod in $FAST; do dirs+=("$RUNNER_TEMP/all/$mod"); done
           if ! bash tools/older_mod_apply.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/prepared" crates/horizon-game \
@@ -134,6 +135,15 @@ jobs:
             exit 1
           fi
           cd "$RUNNER_TEMP/base"
+          # As a player's build does (mod_builder.py lock, older_mod_try.sh): the mods only add
+          # their own packages to Cargo.lock, so it stays the game's for the build, and the game's
+          # crates are not compiled again for its date.
+          cargo metadata --format-version 1 --offline > /dev/null
+          if diff "$RUNNER_TEMP/clean.lock" Cargo.lock | grep -q '^<'; then
+            echo "::error::the mods change the game's own packages: $(diff "$RUNNER_TEMP/clean.lock" Cargo.lock | grep '^<' | head -n 4 | tr '\n' ' ')"
+            exit 1
+          fi
+          touch -r "$RUNNER_TEMP/clean.lock" Cargo.lock
           began=$SECONDS
           if ! HORIZON_GAME_BUILD_ID=$COMMIT cargo build -v --profile fast -p horizon-game --bin horizon-client > "$RUNNER_TEMP/together-build.log" 2>&1; then
             grep -E '^error' -A 14 "$RUNNER_TEMP/together-build.log" | head -n 160
@@ -142,7 +152,8 @@ jobs:
           echo "::notice::all $(echo $FAST | wc -w) together: built in $((SECONDS - began)) s, compiling $(grep -E '^ +Compiling ' "$RUNNER_TEMP/together-build.log" | awk '{print $2}' | tr '\n' ' ')"
       - name: Played once a mod, with that mod's features tried and every other mod in the game
         run: |
-          set -uo pipefail
+          # Every mod is played whatever the one before did; the step fails at the end if one failed.
+          set +e -uo pipefail
           python3 -m pip install --quiet --user pillow
           failed=0
           for mod in $FAST; do
