@@ -1822,6 +1822,10 @@ impl Game<'_> {
                     self.mobile.controls.settings.shield_button ^= true;
                     self.mobile.controls.settings.save()?;
                 }
+                InGameMenuAction::ToggleHotbarMagnifier => {
+                    self.mobile.controls.settings.hotbar_magnifier ^= true;
+                    self.mobile.controls.settings.save()?;
+                }
                 InGameMenuAction::ToggleGyro => {
                     self.mobile.controls.settings.gyroscope =
                         !self.mobile.controls.settings.gyroscope;

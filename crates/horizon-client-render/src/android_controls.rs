@@ -2448,6 +2448,8 @@ mod tests {
         let restored: Settings = serde_json::from_value(old).unwrap();
         assert_eq!(restored.layouts[0][0].center, [0.2, 0.7]);
         assert!(!restored.offhand_button);
+        // Horizon PE: a file from before the hotbar magnifier's switch: it stays on.
+        assert!(restored.hotbar_magnifier);
         let mut t = TouchControls::default();
         assert!(!t.visible(Control::Offhand));
         t.settings.offhand_button = true;

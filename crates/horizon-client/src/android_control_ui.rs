@@ -173,10 +173,13 @@ impl Default for TouchUi {
 
 /// Horizon PE: where the Buttons tab's "Hotbar Size" card starts: right under the button
 /// scale's card, the two sizes together, and under them the row that puts both back
-/// ([`RESET_SIZES_Y`]). The tab's rows stand two steps lower for them.
+/// ([`RESET_SIZES_Y`]), then the hotbar magnifier's switch ([`HOTBAR_MAGNIFIER_Y`]). The tab's
+/// rows stand three steps lower for them.
 const HOTBAR_SIZE_Y: f32 = 72.0;
 /// Horizon PE: where the Buttons tab's "Reset Sizes" row starts.
 const RESET_SIZES_Y: f32 = 126.0;
+/// Horizon PE: where the Buttons tab's "Hotbar Magnifier" row starts, under "Reset Sizes".
+const HOTBAR_MAGNIFIER_Y: f32 = 180.0;
 
 /// Horizon PE: the slot width (millimetres) the "Hotbar Size" slider means with a finger at `x`,
 /// its card starting at `cx` and `cw` wide.
@@ -237,6 +240,8 @@ pub enum InGameMenuAction {
     SetHotbarSize(f32),
     /// Horizon PE: the buttons and the hotbar back at the sizes they come with.
     ResetSizes,
+    /// Horizon PE: the hotbar's magnifier on or off (`Settings::hotbar_magnifier`).
+    ToggleHotbarMagnifier,
     TriggerKey(KeyCode),
     OpenKeyboard,
     /// Kill the game process now (no save, no shutdown sequence).
@@ -2952,14 +2957,17 @@ impl TouchUi {
                     let size = hotbar_size_at(p[0], cx, cw);
                     return Some(InGameMenuAction::SetHotbarSize(size));
                 }
-                if inside([cx, body_y + 342., cw, 46.]) {
+                if inside([cx, body_y + 396., cw, 46.]) {
                     return Some(InGameMenuAction::ToggleOffhandButton);
                 }
-                if inside([cx, body_y + 396., cw, 46.]) {
+                if inside([cx, body_y + 450., cw, 46.]) {
                     return Some(InGameMenuAction::ToggleShieldButton);
                 }
                 if inside([cx, body_y + RESET_SIZES_Y, cw, 46.]) {
                     return Some(InGameMenuAction::ResetSizes);
+                }
+                if inside([cx, body_y + HOTBAR_MAGNIFIER_Y, cw, 46.]) {
+                    return Some(InGameMenuAction::ToggleHotbarMagnifier);
                 }
                 // Tab 3: Buttons & Layout Options
                 let row_h = 46.0;
@@ -2971,13 +2979,13 @@ impl TouchUi {
                     let t = ((p[0] - sl_x) / sl_w).clamp(0.0, 1.0);
                     return Some(InGameMenuAction::SetButtonScale(0.50 + t * 1.50));
                 }
-                if inside([cx, body_y + 18.0 + step * 3.0, cw, row_h]) {
+                if inside([cx, body_y + 18.0 + step * 4.0, cw, row_h]) {
                     return Some(InGameMenuAction::ToggleLeftHanded);
                 }
-                if inside([cx, body_y + 18.0 + step * 4.0, cw, row_h]) {
+                if inside([cx, body_y + 18.0 + step * 5.0, cw, row_h]) {
                     return Some(InGameMenuAction::ToggleSprintMode);
                 }
-                if inside([cx, body_y + 18.0 + step * 5.0, cw, row_h]) {
+                if inside([cx, body_y + 18.0 + step * 6.0, cw, row_h]) {
                     return Some(InGameMenuAction::ToggleInventoryControls);
                 }
             }
@@ -3288,8 +3296,8 @@ impl TouchUi {
             0 => 502.0,
             1 => 430.0,
             2 => 470.0,
-            // Horizon PE: with the hotbar size slider's card among the rows.
-            3 => 458.0,
+            // Horizon PE: with the hotbar size slider's card and the magnifier's row among the rows.
+            3 => 512.0,
             _ => 340.0,
         };
         let max_scroll = (content_height - body_h).max(0.0);
@@ -4063,7 +4071,15 @@ impl TouchUi {
                 );
                 draw_toggle_row(
                     &mut ui,
-                    body_y + 342.,
+                    body_y + HOTBAR_MAGNIFIER_Y,
+                    "Hotbar Magnifier",
+                    "Show the picked slot bigger above the hotbar",
+                    Some(settings.hotbar_magnifier),
+                    None,
+                );
+                draw_toggle_row(
+                    &mut ui,
+                    body_y + 396.,
                     "Offhand Button",
                     "Show the swap-hands button",
                     Some(settings.offhand_button),
@@ -4071,7 +4087,7 @@ impl TouchUi {
                 );
                 draw_toggle_row(
                     &mut ui,
-                    body_y + 396.,
+                    body_y + 450.,
                     "Separate Shield Button",
                     "Off uses crouching to raise the shield",
                     Some(settings.shield_button),
@@ -4141,7 +4157,7 @@ impl TouchUi {
                 ui.border(sc_thumb_x - 7.0, sc_sl_y - 4.0, 14.0, 14.0, 7.0, text_c);
                 draw_toggle_row(
                     &mut ui,
-                    body_y + 18.0 + step * 3.0,
+                    body_y + 18.0 + step * 4.0,
                     "Left-Handed Layout",
                     "Mirror movement and action buttons horizontally",
                     Some(settings.left_handed),
@@ -4149,7 +4165,7 @@ impl TouchUi {
                 );
                 draw_toggle_row(
                     &mut ui,
-                    body_y + 18.0 + step * 4.0,
+                    body_y + 18.0 + step * 5.0,
                     "Toggle Sprint",
                     "Latch sprint on tap instead of holding",
                     Some(settings.sprint_toggle || settings.toggle_sprint),
@@ -4157,7 +4173,7 @@ impl TouchUi {
                 );
                 draw_toggle_row(
                     &mut ui,
-                    body_y + 18.0 + step * 5.0,
+                    body_y + 18.0 + step * 6.0,
                     "Inventory Walk Controls",
                     "Keep movement controls active while inventory is open",
                     Some(settings.inventory_controls),
@@ -8661,6 +8677,65 @@ mod tests {
             start,
             &mut settings,
         );
+    }
+
+    /// Horizon PE: each of the Buttons tab's rows is hit where it is drawn: the Hotbar
+    /// Magnifier's under Reset Sizes, and the rows under it a step lower for it.
+    #[test]
+    fn the_buttons_tab_rows_are_hit_under_the_hotbar_magnifier() {
+        let atlas = HudAtlas::boot();
+        let mut batch = HudBatch::new(
+            [1280, 720],
+            crate::hud::GuiScale {
+                requested: 0,
+                unicode: false,
+            },
+        );
+        let (w, h, density, scale) = {
+            let ui = crate::android_control_theme::Ui::mobile(&atlas, &mut batch, (0., 0.));
+            (ui.w, ui.h, ui.density, ui.batch.scale)
+        };
+        let (_, _, _, _, _, cx, cw, top, _) = hub_metrics(w, h);
+        let point = |x: f32, y: f32| [x * density / scale, y * density / scale];
+        let mut settings = crate::android_controls::Settings::default();
+        assert!(settings.hotbar_magnifier, "on unless the player turns it off");
+        let rows = [
+            (RESET_SIZES_Y, InGameMenuAction::ResetSizes),
+            (HOTBAR_MAGNIFIER_Y, InGameMenuAction::ToggleHotbarMagnifier),
+            (18. + 54. * 4., InGameMenuAction::ToggleLeftHanded),
+            (18. + 54. * 5., InGameMenuAction::ToggleSprintMode),
+            (18. + 54. * 6., InGameMenuAction::ToggleInventoryControls),
+            (396., InGameMenuAction::ToggleOffhandButton),
+            (450., InGameMenuAction::ToggleShieldButton),
+        ];
+        for (id, (row_y, action)) in rows.into_iter().enumerate() {
+            let mut ui = TouchUi {
+                floating_menu: true,
+                hub_tab: 3,
+                ..Default::default()
+            };
+            // The row scrolled to where the content pane shows it.
+            ui.hub_scroll = (row_y - 100.).max(0.);
+            let p = point(cx + cw / 2., top + row_y - ui.hub_scroll + 23.);
+            let id = id as u64 + 1;
+            ui.floating_menu_touch(
+                &mut batch,
+                &atlas,
+                id,
+                TouchPhase::Started,
+                p,
+                &mut settings,
+            );
+            let ended = ui.floating_menu_touch(
+                &mut batch,
+                &atlas,
+                id,
+                TouchPhase::Ended,
+                p,
+                &mut settings,
+            );
+            assert_eq!(ended, Some(action), "the row at {row_y}");
+        }
     }
 
     /// Starling: the hub's Launcher sits in its header between the title's line and the controls'

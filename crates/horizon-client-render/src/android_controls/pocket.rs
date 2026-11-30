@@ -358,7 +358,7 @@ pub fn fit_hotbar(room: &HotbarRoom) -> HotbarFit {
 }
 
 /// What a player set for the phone and the hand, not for one layout: where the virtual mouse's
-/// LMB and RMB stand, the hotbar's size, how holding Attack and Use act, and the hitboxes' size. A preset, the other
+/// LMB and RMB stand, the hotbar's size and magnifier, how holding Attack and Use act, and the hitboxes' size. A preset, the other
 /// control system and "Default" bring layouts of their own, and upstream carries a list of such
 /// settings over each of them by hand; these are ours on that list. Without it the pair of
 /// buttons was back at its factory place after any of them.
@@ -367,6 +367,7 @@ pub struct Own {
     mouse_buttons_pos: Option<[f32; 2]>,
     hotbar_mm: f32,
     big_hotbar: bool,
+    hotbar_magnifier: bool,
     hold_attack: bool,
     place_one_way: bool,
     hitbox_scale: f32,
@@ -379,6 +380,7 @@ impl super::layout::Settings {
             mouse_buttons_pos: self.mouse_buttons_pos,
             hotbar_mm: self.hotbar_mm,
             big_hotbar: self.big_hotbar,
+            hotbar_magnifier: self.hotbar_magnifier,
             hold_attack: self.hold_attack,
             place_one_way: self.place_one_way,
             hitbox_scale: self.hitbox_scale,
@@ -390,6 +392,7 @@ impl super::layout::Settings {
         self.mouse_buttons_pos = own.mouse_buttons_pos;
         self.hotbar_mm = own.hotbar_mm;
         self.big_hotbar = own.big_hotbar;
+        self.hotbar_magnifier = own.hotbar_magnifier;
         self.hold_attack = own.hold_attack;
         self.place_one_way = own.place_one_way;
         self.hitbox_scale = own.hitbox_scale;
@@ -410,6 +413,7 @@ mod tests {
             mouse_buttons_pos: Some([0.25, 0.4]),
             hotbar_mm: 5.0,
             big_hotbar: false,
+            hotbar_magnifier: false,
             hold_attack: false,
             place_one_way: false,
             hitbox_scale: 1.5,

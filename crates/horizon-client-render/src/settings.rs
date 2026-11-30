@@ -866,6 +866,8 @@ pub enum Opt {
     TouchBigHotbar,
     /// Horizon PE: `touch.hotbar_mm`.
     TouchHotbarSize,
+    /// Horizon PE: `touch.hotbar_magnifier`.
+    TouchHotbarMagnifier,
     /// Horizon PE: `touch.place_one_way`.
     TouchPlaceOneWay,
     /// Horizon PE: `touch.hitbox_scale`.

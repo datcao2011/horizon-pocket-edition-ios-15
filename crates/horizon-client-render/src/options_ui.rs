@@ -276,6 +276,7 @@ impl Opt {
             Opt::TouchHoldAttack => "Hold Attack to keep hitting",
             Opt::TouchBigHotbar => "Bigger hotbar",
             Opt::TouchHotbarSize => "Hotbar size",
+            Opt::TouchHotbarMagnifier => "Hotbar magnifier",
             Opt::TouchPlaceOneWay => "Hold Use builds one way",
             Opt::TouchHitboxScale => "Hitbox size",
             // Short: with its "ON" or "OFF" it must fit a button of a pair (the first name,
@@ -713,6 +714,14 @@ impl Opt {
             Opt::TouchHoldAttack => Some(if s.touch.hold_attack { "ON" } else { "OFF" }.into()),
             Opt::TouchBigHotbar => Some(if s.touch.big_hotbar { "ON" } else { "OFF" }.into()),
             Opt::TouchHotbarSize => Some(format!("{:.1} mm slots", s.touch.hotbar_mm)),
+            Opt::TouchHotbarMagnifier => Some(
+                if s.touch.hotbar_magnifier {
+                    "ON"
+                } else {
+                    "OFF"
+                }
+                .into(),
+            ),
             Opt::TouchPlaceOneWay => Some(if s.touch.place_one_way { "ON" } else { "OFF" }.into()),
             Opt::TouchHitboxScale => {
                 let scale = s.touch.hitbox_scale;
@@ -1378,6 +1387,7 @@ impl Opt {
             Opt::TouchAttackButtonLook => s.touch.attack_button_look ^= true,
             Opt::TouchHoldAttack => s.touch.hold_attack ^= true,
             Opt::TouchBigHotbar => s.touch.big_hotbar ^= true,
+            Opt::TouchHotbarMagnifier => s.touch.hotbar_magnifier ^= true,
             Opt::TouchPlaceOneWay => s.touch.place_one_way ^= true,
             Opt::TouchHitboxServers => s.touch.hitbox_on_servers ^= true,
             Opt::TouchAttackSide => s.touch.attack_indicator_left ^= true,
@@ -4913,6 +4923,7 @@ impl OptionsUi {
                     Opt::TouchPlaceOneWay,
                     Opt::TouchBigHotbar,
                     Opt::TouchHotbarSize,
+                    Opt::TouchHotbarMagnifier,
                     Opt::TouchSensitivity,
                     Opt::TouchSensitivityHorizontal,
                     Opt::TouchSensitivityVertical,
