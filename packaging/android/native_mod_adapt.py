@@ -822,11 +822,13 @@ RETURNS_NOW = {
     ),
     # Horizon PE: a region boxed then, shared now (`Streaming::region`; ViaHorizon's older-version
     # meshing): the boxed one it builds is shared as it is returned.
+    # The type is written as the function writes it (`Option<Arc<Region>>`: horizon-mixins compares
+    # the helper's with it), and `Arc` is in scope where the helper is put, the function's body.
     "region": (
-        (r"ControlFlow<Option<Box<Region>>>", "ControlFlow<Option<std::sync::Arc<Region>>>"),
+        (r"ControlFlow\s*<\s*Option\s*<\s*Box\s*<\s*Region\s*>\s*>\s*>", "ControlFlow<Option<Arc<Region>>>"),
         (
-            r"ControlFlow::Break\((crate::vfp_render_compat::region\([^()]*\))\)",
-            r"ControlFlow::Break(\1.map(std::sync::Arc::from))",
+            r"ControlFlow::Break\(\s*(crate::vfp_render_compat::region\([^()]*\))\s*\)",
+            r"ControlFlow::Break(\1.map(Arc::from))",
         ),
     ),
 }
@@ -840,8 +842,11 @@ def returns_now(text, mod_dir):
         if not (target and helper and re.search(r"^\s*cancellable\s*=\s*true", block, re.M)):
             continue
         rules = RETURNS_NOW.get(target[1].rsplit("::", 1)[-1])
+        if not rules:
+            continue
         path = mod_dir / helper[1]
-        if not rules or not path.is_file():
+        if not path.is_file():
+            print(f"native_mod_adapt: {mod_dir.name}: {helper[1]}, the helper of {target[1]}, is not in the bundle")
             continue
         code = path.read_text(encoding="utf-8")
         new = code
@@ -850,6 +855,10 @@ def returns_now(text, mod_dir):
         if new != code:
             path.write_text(new, encoding="utf-8")
             print(f"native_mod_adapt: {mod_dir.name}/{helper[1]}: {target[1]} returns more now")
+        elif not any(re.search(replacement.split("(")[0], code) for _, replacement in rules):
+            # Said, not guessed at: horizon-mixins then names the mismatch, and this shows the code.
+            print(f"native_mod_adapt: {mod_dir.name}/{helper[1]}: {target[1]} returns another type now, "
+                  f"and no rule matched its helper:\n{code[:600]}")
     return text
 
 
