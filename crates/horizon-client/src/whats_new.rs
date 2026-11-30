@@ -152,49 +152,151 @@ pub fn notes(version: &str) -> Option<&'static Notes> {
     NOTES.iter().find(|notes| notes.version == version)
 }
 
+/// Horizon PE: what each mod 1.1.2 added to the Catalog does, by id, in plain words for the
+/// card's list. The authors' own summaries are the Catalog's; some say nothing on a phone or
+/// only name the mod. Every older-format mod a build of this release takes has its line (tested).
+const NEW_MODS_1_1_2: &[(&str, &str)] = &[
+    ("appleskin", "how much hunger and saturation a food gives"),
+    (
+        "armor_status",
+        "your armour and held items, with their durability",
+    ),
+    ("atlas", "a minimap, a world map and waypoints"),
+    ("ayynoxs_map_pack", "a minimap and a world map"),
+    ("classic_zoom", "zoom in 3 times with the zoom button"),
+    ("coords_hud", "your position and the way you face"),
+    (
+        "distant_horizons",
+        "faraway land drawn simply, so you see much further",
+    ),
+    ("dynamiclights", "a held or dropped torch lights the way"),
+    (
+        "elytratrails",
+        "trails behind you as you fly with an elytra",
+    ),
+    (
+        "enchantmenthints",
+        "what each enchantment does, under its name",
+    ),
+    (
+        "fair_freecam",
+        "fly the camera away from your player, kept out of walls if you like",
+    ),
+    (
+        "fullbright_horizon",
+        "the world at full brightness, turned on and off",
+    ),
+    (
+        "fullbright_nofog",
+        "full brightness and no fog, each turned on and off",
+    ),
+    (
+        "held_item_info",
+        "the held item's durability, count and enchantments",
+    ),
+    (
+        "inventory_profiles",
+        "sorts your inventory, refills used-up stacks and keeps tools from breaking",
+    ),
+    (
+        "invisible_frames",
+        "sneak and use an item frame to make it invisible",
+    ),
+    ("jade", "says what you are looking at"),
+    ("jei", "every item, and how to make it"),
+    (
+        "killc",
+        "a /kill command for you and the players in your world",
+    ),
+    (
+        "light_overlay",
+        "where mobs can spawn, or each block's light level",
+    ),
+    ("lookat", "the block you look at, named in a tooltip"),
+    (
+        "rarity_borders",
+        "each slot's border in the colour of its item's rarity",
+    ),
+    (
+        "resourcify",
+        "find and install resource packs from Modrinth in the game",
+    ),
+    (
+        "rider_hud",
+        "your mount's health, your hunger and the jump bar as you ride",
+    ),
+    (
+        "rightharvest",
+        "tap a ripe crop: it is picked and sown again",
+    ),
+    (
+        "rmotd",
+        "messages of the day that take turns, for a world others join",
+    ),
+    ("shulker_peek", "a shulker box's contents in its tooltip"),
+    ("smartf3", "a tidier debug screen"),
+    ("status_effect_hud", "your effects and their time left"),
+    (
+        "stuck",
+        "a /stuck command takes a trapped player to a safe place",
+    ),
+    ("treefall", "cut one log and the whole tree falls"),
+    (
+        "veinminer",
+        "break one block of an ore vein or a tree and the rest goes with it",
+    ),
+    ("viahorizon", "join servers of Minecraft 1.8 up to 1.21"),
+    (
+        "waymap",
+        "waypoints you name and colour, in the world and on a minimap",
+    ),
+    (
+        "waypoints",
+        "waypoints with their names and distances in the world",
+    ),
+    ("zoom", "zoom in with the zoom button"),
+];
+
+/// Horizon PE: what the card's list of new mods says first: where they are, and how long a
+/// build with them takes. A mod that takes longer says so on its own line.
+pub fn new_mods_intro() -> String {
+    format!(
+        "Find them in the Catalog, under Older. Install one, then tap Build on the Mods page: a \
+         build takes about {} minutes, unless the mod's line says otherwise.",
+        crate::mod_builds::USUAL_MINUTES
+    )
+}
+
 /// Horizon PE: the mods 1.1.2 added to the Catalog, the older-format ones a build of this
-/// release takes (`mod_builds::older`), one line each for the card's list, by name: what it does
-/// and how long a build with it takes. `built`: the ids of the mods in this app, which say so
-/// instead.
+/// release takes (`mod_builds::older`), one line each for the card's list, by the name the
+/// Catalog gives it: what it does, and the build's time when it needs the whole game built.
+/// `built`: the ids of the mods in this app, which say so instead.
 pub fn new_mods(built: &std::collections::BTreeSet<String>) -> Vec<String> {
-    use crate::mod_builds::{FULL_MINUTES, USUAL_MINUTES, older, older_catalog};
+    use crate::mod_builds::{FULL_MINUTES, older, older_catalog};
     let index: serde_json::Value = serde_json::from_str(&older_catalog()).unwrap_or_default();
-    let mut rows: Vec<(String, String)> = index["projects"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|project| {
-            let id = project["id"].as_str()?;
+    let name_of = |id: &str| -> String {
+        index["projects"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|project| project["id"].as_str() == Some(id))
+            .and_then(|project| project["name"].as_str())
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(id)
+            .to_owned()
+    };
+    let mut rows: Vec<(String, String)> = NEW_MODS_1_1_2
+        .iter()
+        .filter_map(|&(id, does)| {
             let how = older().get(id)?;
-            let name = project["name"].as_str().unwrap_or(id).trim();
-            let summary = project["summary"].as_str().unwrap_or_default().trim();
-            let summary = summary.trim_end_matches('.').trim();
-            // One that starts by naming the mod again ("Horizon Atlas: a minimap ...") names it
-            // once, the name before it.
-            let summary = match summary.split_once(": ") {
-                Some((first, rest))
-                    if !rest.is_empty() && first.to_lowercase().contains(&name.to_lowercase()) =>
-                {
-                    let mut chars = rest.chars();
-                    chars
-                        .next()
-                        .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
-                        .unwrap_or_default()
-                }
-                _ => summary.to_owned(),
-            };
-            let time = if built.contains(id) {
-                "In this app already.".to_owned()
+            let name = name_of(id);
+            let line = if built.contains(id) {
+                format!("{name}: {does}. In this app already.")
             } else if how.full {
-                format!("A build with it takes {FULL_MINUTES} minutes.")
+                format!("{name}: {does}. A build with it takes {FULL_MINUTES} minutes.")
             } else {
-                format!("A build with it takes about {USUAL_MINUTES} minutes.")
-            };
-            // A summary that is only the name says nothing more.
-            let line = if summary.is_empty() || summary.eq_ignore_ascii_case(name) {
-                format!("{name}. {time}")
-            } else {
-                format!("{name}: {summary}. {time}")
+                format!("{name}: {does}.")
             };
             Some((name.to_lowercase(), line))
         })
@@ -245,38 +347,59 @@ mod tests {
     /// how many there are.
     #[test]
     fn the_new_mods_list_names_every_mod_the_catalog_gained() {
+        use std::collections::BTreeSet;
         let older = crate::mod_builds::older();
-        let none = std::collections::BTreeSet::new();
+        // Every older-format mod a build takes has its line, once, and the list no other.
+        let said: BTreeSet<&str> = NEW_MODS_1_1_2.iter().map(|(id, _)| *id).collect();
+        let taken: BTreeSet<&str> = older.keys().map(String::as_str).collect();
+        assert_eq!(said, taken);
+        assert_eq!(said.len(), NEW_MODS_1_1_2.len(), "each once");
+        // The Catalog has each, and each line is short and plain, its full stop the list's.
+        let index: serde_json::Value =
+            serde_json::from_str(&crate::mod_builds::older_catalog()).expect("the older catalog");
+        let projects = index["projects"].as_array().expect("projects");
+        for (id, does) in NEW_MODS_1_1_2 {
+            assert!(projects.iter().any(|p| p["id"] == *id), "{id}");
+            assert!(!does.is_empty() && does.len() <= 80, "{id}: {does}");
+            assert!(!does.ends_with('.'), "{id}: {does}");
+            assert!(does.starts_with(char::is_lowercase), "{id}: {does}");
+        }
+        let none = BTreeSet::new();
         let list = new_mods(&none);
         assert_eq!(list.len(), older.len());
-        assert!(list.len() >= 30, "{}", list.len());
-        // By name: the words before the line's first ':' or '.'.
+        // By name, as the Catalog names it: the words before the line's first ": ".
         let names: Vec<String> = list
             .iter()
-            .map(|line| line.split([':', '.']).next().unwrap_or_default().to_lowercase())
+            .map(|line| line.split(": ").next().unwrap_or_default().to_lowercase())
             .collect();
-        assert!(names.windows(2).all(|w| w[0] <= w[1]), "{names:?}");
+        assert!(names.windows(2).all(|w| w[0] < w[1]), "{names:?}");
         for line in &list {
-            assert!(line.ends_with(" minutes."), "{line}");
-            assert!(!line.contains(".."), "{line}");
-            // The name once: a summary that names the mod again starts after it.
-            let name = line.split([':', '.']).next().unwrap_or_default();
-            assert_eq!(
-                line.matches(&format!("{name}:")).count(),
-                1.min(line.matches(':').count()),
-                "{line}"
-            );
+            assert!(line.ends_with('.') && !line.contains(".."), "{line}");
         }
-        let atlas = list.iter().find(|l| l.starts_with("Atlas")).expect("Atlas");
-        assert!(atlas.starts_with("Atlas: A minimap, world map"), "{atlas}");
-        let via = list.iter().find(|l| l.starts_with("ViaHorizon")).expect("ViaHorizon");
-        assert!(via.ends_with("takes 30 to 60 minutes."), "{via}");
-        let zoom = list.iter().find(|l| l.starts_with("Zoom")).expect("Zoom");
-        assert!(zoom.ends_with("about 5 minutes."), "{zoom}");
+        let atlas = "Atlas: a minimap, a world map and waypoints.";
+        assert!(list.iter().any(|l| l == atlas), "{list:?}");
+        // Only a mod that needs the whole game built says its time; the intro says the rest's.
+        let via = list
+            .iter()
+            .find(|l| l.starts_with("ViaHorizon: "))
+            .expect("ViaHorizon");
+        assert_eq!(
+            via,
+            "ViaHorizon: join servers of Minecraft 1.8 up to 1.21. A build with it takes 30 to \
+             60 minutes."
+        );
+        let timed = list.iter().filter(|l| l.contains("minutes")).count();
+        assert_eq!(timed, older.values().filter(|o| o.full).count());
+        assert!(
+            new_mods_intro().contains("a build takes about 5 minutes"),
+            "{}",
+            new_mods_intro()
+        );
         // One this app has says so.
-        let built: std::collections::BTreeSet<String> = ["zoom".to_owned()].into();
+        let built: BTreeSet<String> = ["zoom".to_owned()].into();
         let with = new_mods(&built);
-        assert!(with.iter().any(|l| l.starts_with("Zoom") && l.ends_with("In this app already.")));
+        let zoom = "Zoom: zoom in with the zoom button. In this app already.";
+        assert!(with.iter().any(|l| l == zoom), "{with:?}");
         // The notes' count is the list's.
         let notes = notes("1.1.2").expect("1.1.2's notes");
         assert!(notes.mods_list);

@@ -170,10 +170,8 @@ const ITEM: [f32; 2] = [17.0, 26.0];
 const EARLIER: [f32; 2] = [21.0, 50.0];
 /// What the card says beside its button while notes are below what shows.
 const MORE: &str = "Scroll down for more";
-/// The heading of the card's list of the mods the release added, and what it says first.
+/// The heading of the card's list of the mods the release added.
 const MODS_HEADING: &str = "New in the Catalog";
-const MODS_INTRO: &str = "Find them in the Catalog, under Older. Install one, then tap Build \
-                          on the Mods page to add it to the app.";
 
 impl Game<'_> {
     /// The notes to show now: over the title's main page only, and not over the catalog or the
@@ -214,7 +212,7 @@ impl Game<'_> {
                         .collect()
                 })
                 .clone();
-            let mut items = vec![MODS_INTRO.to_owned()];
+            let mut items = vec![whats_new::new_mods_intro()];
             items.extend(whats_new::new_mods(&built));
             lay_out(&ui, &mut lines, &[(MODS_HEADING, items.as_slice())], room);
         } else {
