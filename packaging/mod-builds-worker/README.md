@@ -98,6 +98,15 @@ Which one builds a release is the repository's own word: the file
 - The service reads the file at most every two minutes. Take a tag out (or delete the file) and
   the builder is off for it within minutes; builds already under way finish.
 - If GitHub will not start the builder, the service starts `mod-build.yml` for that build.
+
+### Older-format mods
+
+A release's own `packaging/ios/older-mods.json` (read at its tag, at most every ten minutes) lists the
+older-format mods it builds, each in one version, and how: `fast` (the builder, about 5 minutes)
+or `full` (the whole game compiled). The service takes those mods beside the catalog's
+(`packaging/ios/catalog-buildable.json`), refuses one asked for in another version, and sends a
+build with any `full` mod to `mod-build.yml` at the release's tag, whatever `mod-builder.json`
+says: one such mod makes the whole build the long one.
 - A build has the same key and the same file name whichever workflow made it, so a build one of
   them finished is the other's too.
 
