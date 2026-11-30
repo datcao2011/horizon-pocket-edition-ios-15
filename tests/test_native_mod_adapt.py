@@ -417,6 +417,107 @@ bindings = [
         self.assertEqual(adapt.fold(other, Path(".")), other)
 
 
+OUTGOING_WORKER = '''// Child of net.
+use horizon_protocol::connection::{ConnWriter, Counters};
+use std::sync::{
+    Arc, Mutex, Weak,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+    mpsc,
+};
+
+pub fn unsequenced_blocks(session: &super::Session) -> bool {
+    connection(session).is_some_and(|(_, state)| state.unsequenced_blocks())
+}
+
+fn diagnostic(message: std::fmt::Arguments<'_>) {
+    diagnostic_to(&mut std::io::stderr().lock(), message);
+}
+fn diagnostic_to(writer: &mut impl std::io::Write, message: std::fmt::Arguments<'_>) {
+    let _ = writer.write_fmt(message);
+}
+
+const MAX_QUEUED_BYTES: usize = 4 * 1024 * 1024;
+struct Outbox {
+    owner: Weak<Mutex<Option<ConnWriter>>>,
+    sender: mpsc::SyncSender<Vec<u8>>,
+}
+impl Outbox {
+    fn push(&self, body: Vec<u8>) {
+        if self.failed.load(Ordering::Acquire) {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod outbox_tests {
+    use super::*;
+    #[test]
+    fn keeps_order() {}
+}
+std::thread_local! {
+    static OUTBOX: std::cell::RefCell<Option<Outbox>> = const { std::cell::RefCell::new(None) };
+}
+pub fn enqueue_legacy(
+    session: &super::Session,
+    packet: &horizon_protocol::packets::play::Serverbound,
+) -> bool {
+    OUTBOX.with_borrow_mut(|slot| {
+        slot.as_ref().unwrap().push(packet.encode());
+        true
+    })
+}
+
+pub fn protocol(session: &super::Session) -> Option<i32> {
+    connection(session).and_then(|(_, state)| state.protocol())
+}
+
+std::thread_local! {
+    static ACTIVE: std::cell::RefCell<Weak<Caps>> = const { std::cell::RefCell::new(Weak::new()) };
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    #[test]
+    fn a_closed_pipe() {
+        super::diagnostic_to(&mut Closed, format_args!("x"));
+    }
+}
+'''
+
+
+class GameQueues(unittest.TestCase):
+    def test_viahorizons_outgoing_worker_gives_way_to_the_games_queue(self):
+        new = adapt.game_queues(OUTGOING_WORKER, Path("viahorizon/capture_session.rs"))
+        for gone in ("Outbox", "OUTBOX", "ConnWriter", "mpsc", "diagnostic", "MAX_QUEUED_BYTES", "outbox_tests"):
+            self.assertNotIn(gone, new)
+        # Every packet is left to `Session::send`, which queues it.
+        self.assertIn(
+            "pub fn enqueue_legacy(\n    _session: &super::Session,\n"
+            "    _packet: &horizon_protocol::packets::play::Serverbound,\n) -> bool {\n    false\n}\n",
+            new,
+        )
+        self.assertIn("use horizon_protocol::connection::Counters;\nuse std::sync::{Arc, Weak};\n", new)
+        # The rest of the module stays as it was.
+        for kept in (
+            "pub fn unsequenced_blocks(session: &super::Session) -> bool {\n",
+            "pub fn protocol(session: &super::Session) -> Option<i32> {\n",
+            "    static ACTIVE: std::cell::RefCell<Weak<Caps>>",
+        ):
+            self.assertIn(kept, new)
+
+    def test_another_file_stays_as_it_is(self):
+        other = "use std::sync::mpsc;\nstruct Outbox {}\n"
+        self.assertEqual(adapt.game_queues(other, Path("x/y.rs")), other)
+
+    def test_an_item_ends_at_its_closing_line(self):
+        text = "fn a() {\n    if x {\n    }\n}\nconst B: u8 = 1;\nfn c() {}\nfn d() {}\n"
+        self.assertEqual(
+            adapt.drop_items(text, ((r"fn a\(", ""), (r"const B\b", "const B: u8 = 2;"), (r"fn c\(", ""))),
+            "const B: u8 = 2;\nfn d() {}\n",
+        )
+
+
 class Includes(unittest.TestCase):
     def test_an_included_file_beside_it_is_written_in(self):
         import tempfile

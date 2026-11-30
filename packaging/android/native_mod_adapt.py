@@ -862,6 +862,81 @@ def returns_now(text, mod_dir):
     return text
 
 
+def drop_items(text, items):
+    """The file's top-level items whose first lines match a pattern of `items` (from the line's start,
+    over its first two lines) give way to that pattern's text, with the attributes and doc comments
+    above them. As rustfmt lays an item out: it ends at a line that is `}` or `};` at the line's start,
+    or on its first line when that ends with `;` or `}`."""
+    lines, out, i = text.split("\n"), [], 0
+    while i < len(lines):
+        head = "\n".join(lines[i : i + 2])
+        found = next((new for pattern, new in items if re.match(pattern, head)), None)
+        if found is None:
+            out.append(lines[i])
+            i += 1
+            continue
+        while out and re.match(r"\s*(?:#\[|///)", out[-1]):
+            out.pop()
+        if not lines[i].rstrip().endswith((";", "}")):
+            while i < len(lines) and not re.match(r"\};?\s*$", lines[i]):
+                i += 1
+        i += 1
+        if found:
+            out.append(found)
+    return "\n".join(out)
+
+
+# ViaHorizon's outgoing worker (its net::vfp_capture_session): a thread of its own that took the play
+# packets of a legacy connection off the game's thread, kept them in order and dropped them while the
+# connection was configuring, because sending held the game's thread while its translator worked. The
+# game does all of that itself now: `Session::send` hands every packet to the connection's own queue
+# (net/queued_writer.rs) and its writer thread sends them, through the mod's `ConnWriter::send` hook,
+# in order. The worker held the old writer (`ConnWriter`, inside that queue now), so it gives way to the
+# game's queue: `enqueue_legacy` leaves every packet to `Session::send`, and one thread less runs.
+GAME_QUEUES = (
+    (r"use horizon_protocol::connection::\{ConnWriter, Counters\};", "use horizon_protocol::connection::Counters;"),
+    (
+        r"use std::sync::\{\n    Arc, Mutex, Weak,\n    atomic::\{AtomicBool, AtomicUsize, Ordering\},\n    mpsc,\n\};",
+        "use std::sync::{Arc, Weak};",
+    ),
+)
+GAME_QUEUES_ITEMS = (
+    (r"fn diagnostic(?:_to)?\(", ""),
+    (r"const MAX_QUEUED_BYTES\b", ""),
+    (r"struct Outbox \{", ""),
+    (r"impl Outbox \{", ""),
+    (r"mod (?:outbox|diagnostic)_tests \{", ""),
+    (r"std::thread_local! \{\n\s*static OUTBOX\b", ""),
+    (
+        r"pub fn enqueue_legacy\(",
+        "/// Horizon PE (native_mod_adapt.py): the game queues every packet itself now, in order and off\n"
+        "/// its thread (net/queued_writer.rs): `Session::send` sends this one.\n"
+        "pub fn enqueue_legacy(\n"
+        "    _session: &super::Session,\n"
+        "    _packet: &horizon_protocol::packets::play::Serverbound,\n"
+        ") -> bool {\n"
+        "    false\n"
+        "}",
+    ),
+)
+
+
+def game_queues(text, path):
+    """ViaHorizon's outgoing worker given way to the game's own queue (GAME_QUEUES)."""
+    if not ("struct Outbox {" in text and "pub fn enqueue_legacy(" in text and "Option<ConnWriter>" in text):
+        return text
+    for old, new in GAME_QUEUES:
+        text = re.sub(old, new, text)
+    text = drop_items(text, GAME_QUEUES_ITEMS)
+    left = [word for word in ("Outbox", "OUTBOX", "ConnWriter", "mpsc", "diagnostic") if re.search(rf"\b{word}\b", text)]
+    if left:
+        # Said, not guessed at: the compiler then names what is left, and this shows where.
+        print(f"native_mod_adapt: {path.parent.name}/{path.name}: the outgoing worker is not all gone: {left}")
+    else:
+        print(f"native_mod_adapt: {path.parent.name}/{path.name}: the outgoing worker gives way to the game's queue")
+    return text
+
+
 def main():
     source, mods = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     modules = owners(source)
@@ -892,9 +967,12 @@ def main():
         if new != old:
             manifest.write_text(new, encoding="utf-8")
             print(f"native_mod_adapt: {manifest.parent.name} pointed at where things went")
+    queued = (source / "crates/horizon-client/src/net/queued_writer.rs").is_file()
     for source_file in mods.glob("*/**/*.rs"):
         old = source_file.read_text(encoding="utf-8", errors="surrogateescape")
         new = code(old)
+        if queued:
+            new = game_queues(new, source_file)
         if new != old:
             source_file.write_text(new, encoding="utf-8", errors="surrogateescape")
             print(f"native_mod_adapt: {source_file.parent.name}/{source_file.name} brought up to date")
