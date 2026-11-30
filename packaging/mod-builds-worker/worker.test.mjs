@@ -7,6 +7,7 @@ import {
   builderPlans,
   buildKey,
   handle,
+  olderLists,
   readMods,
   WORKFLOW,
 } from "./worker.js";
@@ -48,6 +49,7 @@ function github({
   builderRuns = null,
   builderDispatch = 204,
   stop = 202,
+  olderMods = null,
 } = {}) {
   const asked = [];
   const lists = [];
@@ -61,6 +63,12 @@ function github({
         if (builder === null) return new Response("not found", { status: 404 });
         if (builder === "down") return new Response("try later", { status: 503 });
         return typeof builder === "string" ? new Response(builder) : Response.json(builder);
+      }
+      // The release's own list of the older-format mods it builds (none: no such file).
+      if (pathname.endsWith("/packaging/ios/older-mods.json")) {
+        assert.equal(pathname, `/${REPO}/${TAG}/packaging/ios/older-mods.json`);
+        if (olderMods === null) return new Response("not found", { status: 404 });
+        return Response.json({ engine: "starling-0.9.0", mods: olderMods });
       }
       assert.equal(pathname, `/${REPO}/main/packaging/ios/catalog-buildable.json`);
       if (buildable === null) return new Response("not found", { status: 404 });
@@ -114,6 +122,7 @@ function github({
 /// A fresh service each time: what it read of the repository's files is forgotten.
 const env = (more = {}) => {
   builderPlans.clear();
+  olderLists.clear();
   return { REPO, GITHUB_TOKEN: "token", LIMITS: store(), ...more };
 };
 
@@ -386,7 +395,7 @@ test("a mod no build takes is refused before a build is started or counted", asy
   const gone = github();
   const still = await handle(asking(["voice_chat@1.0.3"]), env(), gone.fetcher, later);
   assert.equal(still.status, 400);
-  assert.equal(gone.lists.length, 1);
+  assert.equal(gone.lists.filter((path) => path.endsWith("/catalog-buildable.json")).length, 1);
   // No list at all (a fork without the file, GitHub's files down, not a list): nothing is refused.
   for (const buildable of [null, "<html>", "{}", '{"mods":{}}', '{"mods":[]}']) {
     buildableLists.clear();
@@ -428,6 +437,70 @@ test("without the builder's word every build is the release's own, as before", a
     });
     assert.equal(e.LIMITS.map.get(`w:${key}`), "o");
   }
+});
+
+test("an older-format mod the release builds is taken, in its version, and goes the builder's way", async () => {
+  buildableLists.clear();
+  const olderMods = {
+    zoom: { version: "2.0.0", sha256: "native-mods", route: "fast" },
+    viahorizon: { version: "0.8.8-dev", sha256: "x", route: "full" },
+  };
+  // Fast: the builder, like any build of a release it builds; the catalog's list names only
+  // the catalog mod.
+  {
+    const { fetcher, asked } = github({
+      builder: { ref: "main", tags: [TAG] },
+      builderRuns: [],
+      buildable: { appleskin: "3.0.1" },
+      olderMods,
+    });
+    const e = env();
+    const response = await handle(asking(["appleskin@3.0.1", "zoom@2.0.0"]), e, fetcher, NOW);
+    assert.equal(response.status, 202);
+    const { key } = await response.json();
+    const started = posts(asked);
+    assert.equal(started.length, 1);
+    assert.ok(started[0].pathname.endsWith(`/workflows/${BUILDER}/dispatches`));
+    assert.equal(JSON.parse(started[0].body).inputs.mods, "appleskin@3.0.1,zoom@2.0.0");
+    assert.equal(e.LIMITS.map.get(`w:${key}`), "b");
+    // The key is the build's as ever: the same mods are the same build.
+    assert.equal(key, await buildKey(TAG, ["appleskin@3.0.1", "zoom@2.0.0"]));
+  }
+  // One that needs the whole game: the release's own workflow, though the builder builds it.
+  {
+    const { fetcher, asked } = github({
+      builder: { ref: "main", tags: [TAG] },
+      builderRuns: [],
+      buildable: { appleskin: "3.0.1" },
+      olderMods,
+    });
+    buildableLists.clear();
+    const e = env();
+    const response = await handle(asking(["viahorizon@0.8.8-dev", "zoom@2.0.0"]), e, fetcher, NOW);
+    assert.equal(response.status, 202);
+    const { key } = await response.json();
+    const started = posts(asked);
+    assert.equal(started.length, 1);
+    assert.ok(started[0].pathname.endsWith(`/workflows/${WORKFLOW}/dispatches`));
+    assert.deepEqual(JSON.parse(started[0].body), {
+      ref: TAG,
+      inputs: { mods: "viahorizon@0.8.8-dev,zoom@2.0.0", key },
+    });
+    assert.equal(e.LIMITS.map.get(`w:${key}`), "o");
+  }
+  // Another version than the release builds, and a mod neither list has: refused, nothing started.
+  for (const [mods, says] of [
+    [["zoom@1.0.0"], /zoom 1\.0\.0 is not the version this app's release builds \(2\.0\.0\)/],
+    [["nothere@1.0.0"], /nothere can't be built/],
+  ]) {
+    const { fetcher, asked } = github({ buildable: { appleskin: "3.0.1" }, olderMods });
+    const response = await handle(asking(mods), env(), fetcher, NOW);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, says);
+    assert.equal(posts(asked).length, 0);
+    buildableLists.clear();
+  }
+  buildableLists.clear();
 });
 
 test("a release the builder builds is started with it, on its branch, as a player's build", async () => {

@@ -117,6 +117,55 @@ async function buildable(repo, fetcher, now) {
   }
 }
 
+/// The older-format mods each release builds, by `repo@tag`: { at, mods }.
+export const olderLists = new Map();
+
+/// The older-format mods the release `tag` builds (its own packaging/ios/older-mods.json): a Map
+/// of id to { version, full }, `full` when a build with it compiles the whole game. A release
+/// without the file builds none (an empty Map); null when it can't be read now, and nothing was
+/// read of it before.
+async function older(repo, tag, fetcher, now) {
+  const at = `${repo}@${tag}`;
+  const known = olderLists.get(at);
+  if (known && now - known.at < BUILDABLE_FRESH_MS) return known.mods;
+  const keep = (mods) => {
+    olderLists.set(at, { at: now, mods });
+    return mods;
+  };
+  try {
+    const response = await fetcher(
+      `https://raw.githubusercontent.com/${repo}/${tag}/packaging/ios/older-mods.json`,
+      { headers: { "user-agent": "horizon-pe-mod-builds" } },
+    );
+    if (response.status === 404) return keep(new Map());
+    if (!response.ok) return known?.mods ?? null;
+    const said = (await response.json())?.mods;
+    if (!said || typeof said !== "object" || Array.isArray(said)) return known?.mods ?? null;
+    return keep(
+      new Map(
+        Object.entries(said)
+          .filter(([, m]) => typeof m?.version === "string")
+          .map(([id, m]) => [id, { version: m.version, full: m.route === "full" }]),
+      ),
+    );
+  } catch {
+    return known?.mods ?? null;
+  }
+}
+
+/// Of `mods` (`id@version`), why one the release builds as an older-format mod is asked for in
+/// another version than it builds; else null.
+export function olderVersion(mods, olderMods) {
+  for (const mod of mods) {
+    const [id, version] = mod.split("@");
+    const known = olderMods?.get(id);
+    if (known && known.version !== version) {
+      return `${id} ${version} is not the version this app's release builds (${known.version}). Install it from the Catalog again and build.`;
+    }
+  }
+  return null;
+}
+
 /// What the repository says the mod builder builds: { ref, tags }, the branch it runs on and the
 /// releases it builds. Null when it says nothing (no file, or one that does not read): then no
 /// build is the builder's. A file that can't be fetched this once leaves what was known.
@@ -353,10 +402,18 @@ async function start(request, env, s, api, fetcher, now) {
   }
   const read = readMods(body.mods, s.maxMods);
   if (read.error) return refuse(400, read.error);
+  // The older-format mods the release builds (its own list), in its versions; the rest must be
+  // catalog mods a build takes.
+  const olderMods = await older(s.repo, tag, fetcher, now);
+  const wrong = olderVersion(read.mods, olderMods);
+  if (wrong) return refuse(400, wrong);
+  const catalogMods = read.mods.filter((mod) => !olderMods?.has(mod.split("@")[0]));
   // A mod that changes the game's own source is in the catalog and in no build: said now, not
   // by a build that fails some minutes in and counts against the device's day.
-  const not = unbuildable(read.mods, await buildable(s.repo, fetcher, now));
+  const not = unbuildable(catalogMods, await buildable(s.repo, fetcher, now));
   if (not) return refuse(400, not);
+  // One older mod that needs the whole game compiled makes the whole build the release's own.
+  const whole = read.mods.some((mod) => olderMods?.get(mod.split("@")[0])?.full);
   const key = await buildKey(tag, read.mods);
   const kv = env.LIMITS;
   const plan = () => builder(s.repo, fetcher, now);
@@ -391,7 +448,7 @@ async function start(request, env, s, api, fetcher, now) {
   const fast = await plan();
   let by = "o";
   let asked = null;
-  if (fast?.tags.has(tag)) {
+  if (fast?.tags.has(tag) && !whole) {
     asked = await post(BUILDER, { ref: fast.ref, inputs: { tag, mods, key, serve: "true" } });
     if (asked.ok) by = "b";
     // The builder can't be started: the release builds itself, as before.
