@@ -139,21 +139,59 @@ enum Kinds {
     Native,
     /// Mods that only add content: they load as they are.
     Content,
+    /// Horizon PE (iOS): the older-format mods, each with how long a build with it takes.
+    Older,
 }
 
-const KINDS: [(Kinds, &str); 3] = [
-    (Kinds::All, "All"),
-    (Kinds::Native, "Native"),
-    (Kinds::Content, "Content"),
-];
+const KINDS: &[(Kinds, &str)] = if cfg!(target_os = "ios") {
+    &[
+        (Kinds::All, "All"),
+        (Kinds::Native, "Native"),
+        (Kinds::Older, "Older"),
+        (Kinds::Content, "Content"),
+    ]
+} else {
+    &[
+        (Kinds::All, "All"),
+        (Kinds::Native, "Native"),
+        (Kinds::Content, "Content"),
+    ]
+};
 
 impl Kinds {
     fn lists(self, project: &Project) -> bool {
         match self {
             Kinds::All => true,
-            Kinds::Native => starling_catalog::is_native_mod(project),
+            Kinds::Native => starling_catalog::is_native_mod(project) && older_of(project).is_none(),
             Kinds::Content => !starling_catalog::is_native_mod(project),
+            Kinds::Older => older_of(project).is_some(),
         }
+    }
+}
+
+/// Horizon PE: an older-format mod this release builds into the iPhone's app, and how
+/// (`mod_builds::older`); None for any other project, and off iOS.
+fn older_of(project: &Project) -> Option<&'static horizon_client::mod_builds::Older> {
+    if !cfg!(target_os = "ios") || !starling_catalog::is_native_mod(project) {
+        return None;
+    }
+    horizon_client::mod_builds::older().get(&project.id)
+}
+
+/// Horizon PE: what an older-format mod's page says of it: how long a build with it takes.
+fn older_note(older: &horizon_client::mod_builds::Older) -> String {
+    use horizon_client::mod_builds::{FULL_MINUTES, USUAL_MINUTES};
+    if older.full {
+        format!(
+            "Older-format mod that needs the whole game built: a build with it takes \
+             {FULL_MINUTES} minutes, not about {USUAL_MINUTES}. After installing it, press Build \
+             at the top of the Mods page."
+        )
+    } else {
+        format!(
+            "Older-format mod: it is built into the app like any native mod, in about \
+             {USUAL_MINUTES} minutes. After installing it, press Build at the top of the Mods page."
+        )
     }
 }
 
@@ -175,7 +213,14 @@ fn kind_tag(card: &Catalog, project: &Project) -> Option<(&'static str, u32, u32
     if card.shelf != Shelf::Mods {
         return None;
     }
-    Some(if starling_catalog::is_native_mod(project) {
+    Some(if let Some(older) = older_of(project) {
+        // The build time, said on the row: the whole difference an older mod makes.
+        if older.full {
+            ("OLDER · 30-60 MIN", color::DANGER, color::WHITE)
+        } else {
+            ("OLDER · 5 MIN", color::MUTED, color::WHITE)
+        }
+    } else if starling_catalog::is_native_mod(project) {
         ("NATIVE", color::ACCENT, color::ON_ACCENT)
     } else {
         ("CONTENT", color::SUCCESS, color::WHITE)
@@ -316,11 +361,13 @@ fn page_lines(
     let gap = (Style::Gap, String::new());
     if card.shelf == Shelf::Mods {
         let note = if compiled_in(card, project) {
-            built_in_note()
+            built_in_note().to_owned()
+        } else if let Some(older) = older_of(project) {
+            older_note(older)
         } else {
-            kind_note(starling_catalog::is_native_mod(project))
+            kind_note(starling_catalog::is_native_mod(project)).to_owned()
         };
-        wrap_into(ui, &mut out, Style::Body, width, note);
+        wrap_into(ui, &mut out, Style::Body, width, &note);
         out.push(gap.clone());
     }
     if let Some(caution) = starling_catalog::caution(project) {
@@ -1919,8 +1966,14 @@ impl Game<'_> {
                 // the shelf (horizon_client::mod_builds).
                 #[cfg(target_os = "ios")]
                 if shelf == Shelf::Mods {
+                    // The older-format mods this release builds, which the registry lists no
+                    // more, join its index with entries of their own.
+                    starling_catalog::add_projects(&horizon_client::mod_builds::older_catalog());
                     starling_catalog::only_native_mods(
-                        horizon_client::mod_builds::buildable().iter().cloned(),
+                        horizon_client::mod_builds::buildable()
+                            .iter()
+                            .chain(horizon_client::mod_builds::older().keys())
+                            .cloned(),
                     );
                     // And only the content mods without code: one with WebAssembly can't run
                     // in an iPhone app (horizon_client::mod_builds::runnable_content).

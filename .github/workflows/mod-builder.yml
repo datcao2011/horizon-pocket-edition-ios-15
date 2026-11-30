@@ -75,7 +75,8 @@ env:
   CARGO_TERM_COLOR: never
   IPHONEOS_DEPLOYMENT_TARGET: "16.0"
   HORIZON_IOS_REPO: ${{ github.repository }}
-  HORIZON_IOS_BRANCH: ${{ inputs.tag }}
+  # A trial of a branch (`source`) is that branch's: the files its app downloads are there.
+  HORIZON_IOS_BRANCH: ${{ (!inputs.serve && inputs.source != '') && inputs.source || inputs.tag }}
   HORIZON_MOD_BUILDS_URL: ${{ vars.HORIZON_MOD_BUILDS_URL }}
   # The kept game's format. Raise it when this workflow keeps or takes one differently: every
   # release's game is then compiled once more. Off main, a branch's own (a test's).
@@ -731,16 +732,10 @@ jobs:
             || { echo '::error::the app does not contain the Rust game'; exit 1; }
           # What the game says it was built with (game/mods.rs BUILD_INFO, beside its program):
           # the Mods page and crash reports name these mods.
-          # The older mods join the edition's own in that list.
+          # The player's older-format mods, in a list of their own: the Mods page shows them as
+          # built in, and the next build asks for them again (the edition's own are not asked for).
           if [ -f "$RUNNER_TEMP/older/older-built.json" ]; then
-            python3 - "$RUNNER_TEMP/native-mods.json" "$RUNNER_TEMP/older/older-built.json" "$HORIZON_IOS_BUILD_COMMIT" <<'PY'
-          import json, os, sys
-          path, older, commit = sys.argv[1:]
-          built = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {'commit': commit, 'mods': []}
-          have = {m['id'] for m in built['mods']}
-          built['mods'] += [m for m in json.load(open(older, encoding='utf-8'))['mods'] if m['id'] not in have]
-          json.dump(built, open(path, 'w', encoding='utf-8'))
-          PY
+            cp "$RUNNER_TEMP/older/older-built.json" "$app/built-older-mods.json"
           fi
           if [ -f "$RUNNER_TEMP/native-mods.json" ]; then
             cp "$RUNNER_TEMP/native-mods.json" "$app/native-mods.json"

@@ -83,8 +83,8 @@ const NOTES: &[Notes] = &[
         controls: &[],
         new: &[
             "A build with your mods now takes about 5 minutes, not 30 to 60.",
-            "While you wait, the Mods page says how many builds are ahead of yours.",
-            "A build you no longer want can be stopped from the Mods page.",
+            "The Mods page says how many builds are ahead of yours, and can stop yours.",
+            "Older-format mods are in the Catalog too, most built in about 5 minutes.",
             "The Catalog says Installed for a built-in mod, and when a mod is unfinished.",
             "Virtual mouse: two fingers scroll, and a tap off the chat hides the keyboard.",
         ],

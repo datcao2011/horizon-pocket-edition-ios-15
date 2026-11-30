@@ -29,6 +29,10 @@ on:
         description: "Catalog mods to compile in (id@version, commas: zoom@1.0.0,gamma@1.2.0); keeps the .ipa"
         type: string
         default: ""
+      older_mods:
+        description: "Of `mods`, the player's older-format mods (ids, spaces): listed apart in the app"
+        type: string
+        default: ""
   workflow_call:
     inputs:
       deliver:
@@ -38,6 +42,9 @@ on:
         type: string
         default: ""
       catalog_mods:
+        type: string
+        default: ""
+      older_mods:
         type: string
         default: ""
       artifact:
@@ -283,6 +290,8 @@ jobs:
           python3 tools/ios_prepare.py --java-home "$JAVA_HOME" \
             --minecraft .local/ios-cache/minecraft --work /Volumes/StarlingPrep/work
       - name: Bundle it
+        env:
+          OLDER_MODS: ${{ inputs.older_mods }}
         run: |
           set -euo pipefail
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -309,6 +318,19 @@ jobs:
           # the Mods page and crash reports name these mods.
           if [ -f "$RUNNER_TEMP/native-mods.json" ]; then
             cp "$RUNNER_TEMP/native-mods.json" "$app/native-mods.json"
+          fi
+          # The player's older-format mods, in a list of their own (the mod builder writes the
+          # same): the next build asks for them again, the edition's own are not asked for.
+          if [ -n "$OLDER_MODS" ] && [ -f "$app/native-mods.json" ]; then
+            python3 - "$app/native-mods.json" "$app/built-older-mods.json" "$OLDER_MODS" <<'PY'
+          import json, sys
+          edition_path, older_path, older = sys.argv[1], sys.argv[2], set(sys.argv[3].split())
+          built = json.load(open(edition_path, encoding='utf-8'))
+          mine = [m for m in built['mods'] if m['id'] in older]
+          built['mods'] = [m for m in built['mods'] if m['id'] not in older]
+          json.dump(built, open(edition_path, 'w', encoding='utf-8'))
+          json.dump({'mods': mine}, open(older_path, 'w', encoding='utf-8'))
+          PY
           fi
           # The catalog mods' packages, beside the program: the engine reads a built mod's manifest
           # and content there (horizon-native-mods/<id>/), and refuses the mod without it.

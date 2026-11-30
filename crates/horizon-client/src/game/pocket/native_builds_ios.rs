@@ -37,8 +37,13 @@ const PENDING_FILE: &str = "mod-build.json";
 /// The number this device counts its builds by (`mod_builds::device`).
 const DEVICE_FILE: &str = "mod-builds-device";
 /// What the program was built with, beside it: the edition's own mods (tools/ios_native_mods.py
-/// `info`) and the catalog mods compiled in (tools/ios_native_sdk.py `add`).
-const BUILD_INFO: [&str; 2] = ["native-mods.json", "catalog-mods.json"];
+/// `info`), the catalog mods compiled in (tools/ios_native_sdk.py `add`) and the player's
+/// older-format mods (the mod builder's).
+const BUILD_INFO: [&str; 3] = [
+    "native-mods.json",
+    "catalog-mods.json",
+    "built-older-mods.json",
+];
 /// Where the finished .ipa is kept until it is installed: the private folder's.
 const BUILDS_DIR: &str = "native-builds";
 /// The largest download taken for an .ipa's artifact.
@@ -170,25 +175,25 @@ pub(super) fn built_mods() -> Vec<(String, String)> {
     built.into_iter().collect()
 }
 
-/// The catalog mods compiled into this app, as a build is asked for with them (`id@version`).
-/// The edition's own mods are not among them: every build of the edition has those.
+/// The mods a player had built into this app, catalog and older-format alike, as a build is
+/// asked for with them (`id@version`). The edition's own mods are not among them: every build of
+/// the edition has those.
 fn built_catalog_mods() -> BTreeMap<String, String> {
-    let info: Value = std::env::current_exe()
-        .ok()
-        .and_then(|exe| std::fs::read_to_string(exe.with_file_name(BUILD_INFO[1])).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
-    info["mods"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| {
+    let mut built = BTreeMap::new();
+    for name in &BUILD_INFO[1..] {
+        let info: Value = std::env::current_exe()
+            .ok()
+            .and_then(|exe| std::fs::read_to_string(exe.with_file_name(name)).ok())
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        built.extend(info["mods"].as_array().into_iter().flatten().filter_map(|m| {
             Some((
                 m["id"].as_str()?.to_owned(),
                 m["version"].as_str()?.to_owned(),
             ))
-        })
-        .collect()
+        }));
+    }
+    built
 }
 
 /// Whether this app is a release of this port's own repository as it came: not built in a
@@ -199,11 +204,13 @@ pub(super) fn official_build() -> bool {
     REPO == horizon_client::ios_releases::REPOSITORY && built_catalog_mods().is_empty()
 }
 
-/// The catalog mods in the `horizon-native-mods` folder that are turned on, by id with their
-/// version, and the ids of those there that no build takes: the older bundles, and the catalog's
-/// mods that are not on the list of those a build takes (`mod_builds::buildable`: they change the
-/// game's own source, or don't compile against this engine). The catalog leaves those off its
-/// shelf, and a file comes into the folder other ways too.
+/// The mods in the `horizon-native-mods` folder that are turned on and a build takes, by id with
+/// their version: the catalog's on the list of those a build takes (`mod_builds::buildable`),
+/// and the older-format ones this release builds (`mod_builds::older`, in its version). And the
+/// ids of those there that no build takes: the catalog's mods that are not on the list (they
+/// change the game's own source, or don't compile against this engine), and the older bundles
+/// the release doesn't build. The catalog leaves those off its shelf, and a file comes into the
+/// folder other ways too.
 fn folder_mods_on(off: &BTreeSet<String>) -> (BTreeMap<String, String>, Vec<String>) {
     let folder = Game::game_dir().join(horizon_client::mod_list::NATIVE_DIR);
     let mut on = BTreeMap::new();
@@ -228,6 +235,13 @@ fn folder_mods_on(off: &BTreeSet<String>) -> (BTreeMap<String, String>, Vec<Stri
             Any::Flat(_)
                 if mod_builds::names_a_mod(found.id(), found.version())
                     && mod_builds::buildable_known().contains(found.id()) =>
+            {
+                on.insert(found.id().to_owned(), found.version().to_owned());
+            }
+            Any::Legacy(_)
+                if mod_builds::older()
+                    .get(found.id())
+                    .is_some_and(|older| older.version == found.version()) =>
             {
                 on.insert(found.id().to_owned(), found.version().to_owned());
             }
@@ -420,7 +434,10 @@ fn follow(shared: Arc<Mutex<Shared>>, service: &'static str, device: String) {
             Ok((key, State::Queued { ahead })) => {
                 keyed(&key, mod_builds::waiting_line(ahead, minutes))
             }
-            Ok((key, State::Building { .. })) => keyed(&key, mod_builds::building_line(minutes)),
+            Ok((key, State::Building { .. })) => {
+                let full = pending().is_some_and(|p| !mod_builds::needs_full(&p.mods).is_empty());
+                keyed(&key, mod_builds::building_line(minutes, full))
+            }
             Ok((_, State::Failed { reason })) => {
                 return fail(format!(
                     "{reason} One of the mods may not fit this game's version: turn it off and \
@@ -576,16 +593,16 @@ impl Game<'_> {
         let name = horizon_client::ios_releases::EDITION.name();
         let version = crate::android::app_version().map_or_else(String::new, |(v, _)| v);
         // Mods by the names the list below gives them.
+        let title_of = |id: &String| {
+            let found = self.settings.mods.installed.iter().find(|m| m.id == *id);
+            found.map_or_else(|| id.clone(), |m| m.title.clone())
+        };
         let listed = |ids: &[String]| {
-            let titles: Vec<String> = ids
-                .iter()
-                .map(|id| {
-                    let found = self.settings.mods.installed.iter().find(|m| m.id == *id);
-                    found.map_or_else(|| id.clone(), |m| m.title.clone())
-                })
-                .collect();
+            let titles: Vec<String> = ids.iter().map(title_of).collect();
             mods_label(&titles)
         };
+        // The older-format mods that make this build compile the whole game.
+        let full = mod_builds::needs_full(&build);
         title(&mut game, "This app");
         text(
             &mut game,
@@ -733,7 +750,7 @@ impl Game<'_> {
                         &mut game,
                         format!("Not in this app yet: {}.", listed(&fresh)),
                     );
-                    text(&mut game, mod_builds::build_note());
+                    text(&mut game, mod_builds::build_note(!full.is_empty()));
                 }
                 (None, false) => {
                     title(&mut game, "Build needed");
@@ -750,6 +767,11 @@ impl Game<'_> {
                         ),
                     );
                 }
+            }
+            // Before Build is tapped: which mod makes this build the long one.
+            if !full.is_empty() {
+                let names: Vec<String> = full.iter().map(title_of).collect();
+                text(&mut game, mod_builds::full_line(&names));
             }
             if mod_builds::service().is_some() {
                 game.buttons

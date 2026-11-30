@@ -1,0 +1,822 @@
+{
+ "schema": 1,
+ "projects": [
+  {
+   "id": "appleskin",
+   "kind": "native-mod",
+   "name": "AppleSkin",
+   "summary": "Hunger and saturation a food gives",
+   "authors": [
+    "sillysoufi"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/soufied/AppleSkin-Horizon",
+   "versions": [
+    {
+     "version": "0.1.3",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "appleskin-0.1.3.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/appleskin-0.1.3.hnmod",
+      "size": 9867,
+      "sha256": "e01b59442cce5ae87b74c0587fe090e1f71256afe2b11b89f4fcfda0163c7d2c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "armor_status",
+   "kind": "native-mod",
+   "name": "Armor Status",
+   "summary": "Armour and held items with their durability",
+   "authors": [
+    "CayMac"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/CayMac97/armor-status",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "armor_status-1.0.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/armor_status-1.0.0.hnmod",
+      "size": 8045,
+      "sha256": "e322c972d0283df0138cc5b7d19aea3fc49bdcb58dd20a783ce7504510ddf216"
+     }
+    }
+   ]
+  },
+  {
+   "id": "atlas",
+   "kind": "native-mod",
+   "name": "Atlas",
+   "summary": "Horizon Atlas: a minimap, world map and waypoints mod for Horizon, in the style of Xaero's Minimap",
+   "authors": [
+    "MrCloudy2"
+   ],
+   "license": "See its source",
+   "source": "https://github.com/MrCloudy2/horizon-atlas",
+   "versions": [
+    {
+     "version": "0.2.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "atlas-0.2.0.hnmod",
+      "url": "https://github.com/MrCloudy2/horizon-atlas/releases/download/v0.2.0/atlas-0.2.0.hnmod",
+      "size": 82049,
+      "sha256": "07c3651728523e349858ef7f575b6336508a8e616a99aef2ef19e9723d1694c3"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ayynoxs_map_pack",
+   "kind": "native-mod",
+   "name": "ayynoxs map pack",
+   "summary": "ayynoxs map pack: minimap and world map as a native mod for Horizon (Minecraft 26.3 in Rust)",
+   "authors": [
+    "GNW-Software"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/DenoxyYT/ayynoxs-map-pack",
+   "versions": [
+    {
+     "version": "0.4.2",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "ayynoxs_map_pack-0.4.2.hnmod",
+      "url": "https://github.com/GNW-Software/ayynoxs-map-pack/releases/download/v0.4.2/ayynoxs_map_pack-0.4.2.hnmod",
+      "size": 39338,
+      "sha256": "d5cef20531720a594969b7b7acfd20d2d32d644d7b0ae230dd68a46f98172371"
+     }
+    }
+   ]
+  },
+  {
+   "id": "classic_zoom",
+   "kind": "native-mod",
+   "name": "Classic Zoom",
+   "summary": "Hold V to zoom 3x, scroll for more: a WI Zoom-style zoom mod for Horizon, the Rust rewrite of Minecraft Java 26.3.",
+   "authors": [
+    "SU4G3"
+   ],
+   "license": "GPL-3.0",
+   "source": "https://github.com/SU4G3/classic-zoom",
+   "versions": [
+    {
+     "version": "2.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "classic_zoom-2.0.0.hnmod",
+      "url": "https://github.com/SU4G3/classic-zoom/releases/download/v2.0.0/classic_zoom-2.0.0.hnmod",
+      "size": 3992,
+      "sha256": "a8bdeba615ed31b9bd10280fcf8ba04a31935bc65fff429fc0e83d1c8090dac9"
+     }
+    }
+   ]
+  },
+  {
+   "id": "coords_hud",
+   "kind": "native-mod",
+   "name": "Coordinates HUD",
+   "summary": "Your position and facing",
+   "authors": [
+    "Horizon"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/horizon-rust/horizon-mods",
+   "versions": [
+    {
+     "version": "2.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "coords_hud-2.0.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/coords_hud-2.0.0.hnmod",
+      "size": 7286,
+      "sha256": "413f7c05b3f38e50a9c46c7c9380f89e361f19c21e91f1a10fb27ab2187702b7"
+     }
+    }
+   ]
+  },
+  {
+   "id": "distant_horizons",
+   "kind": "native-mod",
+   "name": "Distant Horizons for Horizon Client",
+   "summary": "Distant Horizons' LOD terrain ported to Rust for Horizon's game client (native mod)",
+   "authors": [
+    "denizsahin7744"
+   ],
+   "license": "LGPL-3.0",
+   "source": "https://github.com/denizsahin7744/distant-horizons-for-horizon-client",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "distant_horizons-0.1.0.hnmod",
+      "url": "https://github.com/denizsahin7744/distant-horizons-for-horizon-client/releases/download/v0.1.0/distant_horizons-0.1.0.hnmod",
+      "size": 44199,
+      "sha256": "c53a2501f14efb624839329aac6999ddf8c64a399d41bec42a0c878902feea81"
+     }
+    }
+   ]
+  },
+  {
+   "id": "dynamiclights",
+   "kind": "native-mod",
+   "name": "Better Dynamic Lights",
+   "summary": "Held and dropped light sources light the world",
+   "authors": [
+    "DeportedToHell"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/DeportedToHell/MCRE-Mods",
+   "versions": [
+    {
+     "version": "1.0.3",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "dynamiclights-1.0.3.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/dynamiclights-1.0.3.hnmod",
+      "size": 26911,
+      "sha256": "8554dbd29ef8cf8ab0d3a95e7dbcffe5dab2f589b0b54a04e46be377921e4d16"
+     }
+    }
+   ]
+  },
+  {
+   "id": "elytratrails",
+   "kind": "native-mod",
+   "name": "ElytraTrails",
+   "summary": "A Horizon mod that adds elytra trails with additional features.",
+   "authors": [
+    "soufied"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/soufied/ElytraTrails-Horizon",
+   "versions": [
+    {
+     "version": "0.1.2",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "elytratrails-0.1.2.hnmod",
+      "url": "https://github.com/soufied/ElytraTrails-Horizon/releases/download/v0.1.2/elytratrails-0.1.2.hnmod",
+      "size": 13570,
+      "sha256": "ad6758f1ff0fa1b50750764bf2eb1f78ea94af8ecc84d75a7cc6ec5dcffb31a6"
+     }
+    }
+   ]
+  },
+  {
+   "id": "enchantmenthints",
+   "kind": "native-mod",
+   "name": "Enchantment Hints",
+   "summary": "What each enchantment does, under its name",
+   "authors": [
+    "d3grando"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/d3grando/enchantmenthints",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "enchantmenthints-0.1.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/enchantmenthints-0.1.0.hnmod",
+      "size": 18666,
+      "sha256": "a3ef61527d3062d6f7cd24bd9f1da0632abc636b7d1ab7c698adfa985673475c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fair_freecam",
+   "kind": "native-mod",
+   "name": "Fair Freecam",
+   "summary": "Fair Freecam",
+   "authors": [
+    "Lutziano888"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/Lutziano888/horizon-freecam",
+   "versions": [
+    {
+     "version": "1.2.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "fair_freecam-1.2.0.hnmod",
+      "url": "https://github.com/Lutziano888/horizon-freecam/releases/download/v1.2.0/fair_freecam-1.2.0.hnmod",
+      "size": 12794,
+      "sha256": "4fdd0b3067a00d23fe30ee4d594293ef0705325bb5e6e5b292f90c1e8b8a5f8a"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fullbright_horizon",
+   "kind": "native-mod",
+   "name": "Fullbright",
+   "summary": "Toggle maximum 1000% gamma brightness with smooth fade for Horizon.",
+   "authors": [
+    "CayMac97"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/CayMac97/fullbright",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "fullbright_horizon-1.0.0.hnmod",
+      "url": "https://github.com/CayMac97/fullbright/releases/download/v1.0.0/fullbright_horizon-1.0.0.hnmod",
+      "size": 7690,
+      "sha256": "db6175eec1711dbc5ab2a2edc40eee9cbc4080ec1d706a3cef688e54ba9cb017"
+     }
+    }
+   ]
+  },
+  {
+   "id": "fullbright_nofog",
+   "kind": "native-mod",
+   "name": "Fullbright & NoFog",
+   "summary": "Horizon native mod: toggle Fullbright and NoFog (keys, /fullbright, /nofog)",
+   "authors": [
+    "Nirokx"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/Nirokx/horizon-fullbright-nofog",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "fullbright_nofog-1.0.0.hnmod",
+      "url": "https://github.com/Nirokx/horizon-fullbright-nofog/releases/download/v1.0.0/fullbright_nofog-1.0.0.hnmod",
+      "size": 7369,
+      "sha256": "07a13abd8af2405343241f8985db7595a03bfb8ced2f1dfab8a105848eb1b7d7"
+     }
+    }
+   ]
+  },
+  {
+   "id": "held_item_info",
+   "kind": "native-mod",
+   "name": "Held Item Info",
+   "summary": "Held durability, stack count and enchantment text for Horizon, original MIT native HUD mod",
+   "authors": [
+    "AltMugen"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/AltMugen/horizon-held-item-info",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "held_item_info-0.1.0.hnmod",
+      "url": "https://github.com/AltMugen/horizon-held-item-info/releases/download/v0.1.0/held_item_info-0.1.0.hnmod",
+      "size": 4527,
+      "sha256": "37a11d98f0afabe37f8ffa9982dc710ad2985817db6b5e094d807c24d30a6a6a"
+     }
+    }
+   ]
+  },
+  {
+   "id": "inventory_profiles",
+   "kind": "native-mod",
+   "name": "Inventory Profiles",
+   "summary": "1:1 Inventory Profiles Next & Inventory Sorter for Horizon: R-key & UI sorting (Category, A-Z, Count, ID), Auto-Refill depleted stacks, Tool Break Protection, and G-key Quick-Stack.",
+   "authors": [
+    "CayMac97"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/CayMac97/inventory-profiles",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "inventory_profiles-1.0.0.hnmod",
+      "url": "https://github.com/CayMac97/inventory-profiles/releases/download/v1.0.0/inventory_profiles-1.0.0.hnmod",
+      "size": 9886,
+      "sha256": "1e5d1c75d05230172820b5bc016d7d3ac792adf473de7dbfb84394d8b795a633"
+     }
+    }
+   ]
+  },
+  {
+   "id": "invisible_frames",
+   "kind": "native-mod",
+   "name": "Invisible Frames",
+   "summary": "Sneak-right-click invisible item frames for Horizon, original MIT native mod",
+   "authors": [
+    "AltMugen"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/AltMugen/horizon-invisible-frames",
+   "versions": [
+    {
+     "version": "0.1.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "invisible_frames-0.1.1.hnmod",
+      "url": "https://github.com/AltMugen/horizon-invisible-frames/releases/download/v0.1.1/invisible_frames-0.1.1.hnmod",
+      "size": 6062,
+      "sha256": "76128b48ce5c826007379c85634b934ae6bad51c134fbaead7c46b36fecd9274"
+     }
+    }
+   ]
+  },
+  {
+   "id": "jade",
+   "kind": "native-mod",
+   "name": "Jade",
+   "summary": "Says what you are looking at",
+   "authors": [
+    "Snownee",
+    "Joeypc6"
+   ],
+   "license": "CC BY-NC-SA 4.0",
+   "source": "https://github.com/Joeypc6/Jade-Horizon",
+   "versions": [
+    {
+     "version": "26.3.8",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "jade-26.3.8.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/jade-26.3.8.hnmod",
+      "size": 223687,
+      "sha256": "f589b8391f9060cee4f2bc93dae757f3d58f77dcf047f3814c463532657a1d96"
+     }
+    }
+   ]
+  },
+  {
+   "id": "jei",
+   "kind": "native-mod",
+   "name": "JEI for Horizon",
+   "summary": "An item and recipe viewer for Horizon (Rust Minecraft 26.3): a port of JustEnoughItems",
+   "authors": [
+    "enderliker"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/enderliker/horizon-jei",
+   "versions": [
+    {
+     "version": "0.2.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "jei-0.2.1.hnmod",
+      "url": "https://github.com/enderliker/horizon-jei/releases/download/v0.2.1/jei-0.2.1.hnmod",
+      "size": 31495,
+      "sha256": "d0a840069ff9fb877021829584df72441928a9283feb27df30d244837bc7f2af"
+     }
+    }
+   ]
+  },
+  {
+   "id": "killc",
+   "kind": "native-mod",
+   "name": "KillC",
+   "summary": "This /kill s the player on server",
+   "authors": [
+    "Vakarux12"
+   ],
+   "license": "CC-BY-SA-4.0",
+   "source": "https://github.com/Vakarux12/KillC",
+   "versions": [
+    {
+     "version": "5.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "killc-5.1.0.hnmod",
+      "url": "https://github.com/Vakarux12/KillC/releases/download/horizon-5.1.0/killc-5.1.0.hnmod",
+      "size": 4530,
+      "sha256": "6c44d0a5e93aef42f2a33df8286980d9957a04526ff2c1884dfe7aa83f837086"
+     }
+    }
+   ]
+  },
+  {
+   "id": "light_overlay",
+   "kind": "native-mod",
+   "name": "Light Overlay",
+   "summary": "1:1 Light Overlay & MiniHUD (F7) for Horizon: visualizes mob-spawnable blocks with 3D Yellow (night spawn) and Red (always/cave spawn) crosses (X) or 3D light level numbers (0-15).",
+   "authors": [
+    "CayMac97"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/CayMac97/light-overlay",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "light_overlay-1.0.0.hnmod",
+      "url": "https://github.com/CayMac97/light-overlay/releases/download/v1.0.0/light_overlay-1.0.0.hnmod",
+      "size": 8691,
+      "sha256": "b4aeb56b13d9c73df267a1dc7b1f588f4db39bfd55f7beaef97a014fffb5b076"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lookat",
+   "kind": "native-mod",
+   "name": "LookAt",
+   "summary": "Horizon client mod: the block under the crosshair as a vanilla tooltip",
+   "authors": [
+    "d3grando"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/d3grando/lookat",
+   "versions": [
+    {
+     "version": "0.2.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "lookat-0.2.1.hnmod",
+      "url": "https://github.com/d3grando/lookat/releases/download/v0.2.1/lookat-0.2.1.hnmod",
+      "size": 20421,
+      "sha256": "6c15726116825b5955984223d0e1bccd5d18375005af243a061b2ba2b9139f33"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rarity_borders",
+   "kind": "native-mod",
+   "name": "Rarity Borders",
+   "summary": "Rarity Borders native mod for Horizon Minecraft: color-coded item slot borders based on rarity.",
+   "authors": [
+    "maliferen"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/maliferen/horizon-rarity-borders",
+   "versions": [
+    {
+     "version": "0.1.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "rarity_borders-0.1.1.hnmod",
+      "url": "https://github.com/maliferen/horizon-rarity-borders/releases/download/v0.1.1/rarity_borders-0.1.1.hnmod",
+      "size": 10278,
+      "sha256": "664de3d6ac432c375ab52c26d1dc2ab0b0f2ebe1f1b94a681375ae9e44158089"
+     }
+    }
+   ]
+  },
+  {
+   "id": "resourcify",
+   "kind": "native-mod",
+   "name": "ResourcifyHorizon",
+   "summary": "ResourcifyHorizon",
+   "authors": [
+    "tariksabanuz"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/tariksabanuz/ResourcifyHorizon",
+   "versions": [
+    {
+     "version": "0.1.2",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "resourcify-0.1.2.hnmod",
+      "url": "https://github.com/tariksabanuz/ResourcifyHorizon/releases/download/v1.3/resourcify-0.1.2.hnmod",
+      "size": 29309,
+      "sha256": "3afe8dd3d2ada0cfd1932e1675283f68ee202152c26281aac1e8787b3707aad9"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rider_hud",
+   "kind": "native-mod",
+   "name": "Rider HUD",
+   "summary": "Rider HUD for Horizon Minecraft: shows mount health, player hunger, and smart jump/exp bars simultaneously while riding.",
+   "authors": [
+    "maliferen"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/maliferen/horizon-rider-hud",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "rider_hud-0.1.0.hnmod",
+      "url": "https://github.com/maliferen/horizon-rider-hud/releases/download/v0.1.0/rider_hud-0.1.0.hnmod",
+      "size": 7378,
+      "sha256": "2f8121390f87672ff023ad1933503248d19b3092b2f5a27debc8612a7f520b10"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rightharvest",
+   "kind": "native-mod",
+   "name": "RightClickHarvest",
+   "summary": "Tap a ripe crop: picked and sown again",
+   "authors": [
+    "Domanffe"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/Domanffe/rightharvest",
+   "versions": [
+    {
+     "version": "0.1.1",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "rightharvest-0.1.1.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/rightharvest-0.1.1.hnmod",
+      "size": 3861,
+      "sha256": "d933c3f2ba02b8b68747b18373e2e43eeadbad14e264122d045ee562f6510c31"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rmotd",
+   "kind": "native-mod",
+   "name": "RMotd",
+   "summary": "You can customize better your Motd (aka Message of the day)",
+   "authors": [
+    "Vakarux12"
+   ],
+   "license": "CC-BY-SA-4.0",
+   "source": "https://github.com/Vakarux12/RMotd",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "rmotd-1.0.0.hnmod",
+      "url": "https://github.com/Vakarux12/RMotd/releases/download/horizon-1.0.0/rmotd-1.0.0.hnmod",
+      "size": 4692,
+      "sha256": "68d43b760e95178a67bc1c7d54fbde004eee4bb764d9891d83bd4e4fa4bd8ce5"
+     }
+    }
+   ]
+  },
+  {
+   "id": "shulker_peek",
+   "kind": "native-mod",
+   "name": "ShulkerPeek",
+   "summary": "A shulker box's contents in its tooltip",
+   "authors": [
+    "vstxx"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/vstxx/shulkerpeek",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "shulker_peek-0.1.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/shulker_peek-0.1.0.hnmod",
+      "size": 13766,
+      "sha256": "39fb87a01527430154d6899c7c482ddfbfacc1805adaffb479c7234ac1fbbee6"
+     }
+    }
+   ]
+  },
+  {
+   "id": "smartf3",
+   "kind": "native-mod",
+   "name": "SmartF3",
+   "summary": "A tidier F3 debug screen",
+   "authors": [
+    "d3grando"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/d3grando/smartf3",
+   "versions": [
+    {
+     "version": "0.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "smartf3-0.1.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/smartf3-0.1.0.hnmod",
+      "size": 24559,
+      "sha256": "9da4e8d85f93a11f49e39d00271aa95c114f6df968598efab40c7c7ed46c0823"
+     }
+    }
+   ]
+  },
+  {
+   "id": "status_effect_hud",
+   "kind": "native-mod",
+   "name": "Status Effect HUD",
+   "summary": "Your effects and their time left",
+   "authors": [
+    "CayMac"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/CayMac97/status-effect-hud",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "status_effect_hud-1.0.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/status_effect_hud-1.0.0.hnmod",
+      "size": 6776,
+      "sha256": "803d3840d1b272747cb6e133c8164a6bbc2d2a4ec6890d56da680ce40bbf7f99"
+     }
+    }
+   ]
+  },
+  {
+   "id": "stuck",
+   "kind": "native-mod",
+   "name": "Stuck?",
+   "summary": "With This Plugin Players Type /stuck And Teleports Them To Safe Place.",
+   "authors": [
+    "Vakarux12"
+   ],
+   "license": "CC-BY-SA-4.0",
+   "source": "https://github.com/Vakarux12/Stuck",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "stuck-1.0.0.hnmod",
+      "url": "https://github.com/Vakarux12/Stuck/releases/download/horizon-1.0.0/stuck-1.0.0.hnmod",
+      "size": 6134,
+      "sha256": "8e6292d9c89f660e72f01e54be4103b5273017955c7bd8034dd5ae8ec2e98630"
+     }
+    }
+   ]
+  },
+  {
+   "id": "treefall",
+   "kind": "native-mod",
+   "name": "TreeFall",
+   "summary": "Cut one log and the tree falls",
+   "authors": [
+    "d3grando"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/d3grando/treefall",
+   "versions": [
+    {
+     "version": "0.3.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "treefall-0.3.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/treefall-0.3.0.hnmod",
+      "size": 31390,
+      "sha256": "0439cad71be4d38cca3c8e506030bd2ff2d8c99ef792e1828b007691d4a56ce2"
+     }
+    }
+   ]
+  },
+  {
+   "id": "veinminer",
+   "kind": "native-mod",
+   "name": "Veinminer",
+   "summary": "Native server-side vein mining port for a pinned Horizon build",
+   "authors": [
+    "levzzz5154"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/levzzz5154/horizon-veinminer",
+   "versions": [
+    {
+     "version": "0.3.2",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "veinminer-0.3.2.hnmod",
+      "url": "https://github.com/levzzz5154/horizon-veinminer/releases/download/v0.3.2/veinminer-0.3.2.hnmod",
+      "size": 10313,
+      "sha256": "31a4249da1b35972ae8b34201373c86352f4adc2f5cb3e015749d1fbfecf00a0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "waypoints",
+   "kind": "native-mod",
+   "name": "Waypoints",
+   "summary": "Waypoints for Horizon (Minecraft 26.3 in Rust): N to create, M to list, names and distances in the world",
+   "authors": [
+    "Nirokx"
+   ],
+   "license": "See its source",
+   "source": "https://github.com/Nirokx/horizon-waypoints",
+   "versions": [
+    {
+     "version": "1.1.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "waypoints-1.1.0.hnmod",
+      "url": "https://github.com/Nirokx/horizon-waypoints/releases/download/v1.1.0/waypoints-1.1.0.hnmod",
+      "size": 21418,
+      "sha256": "8ff61c453204ac26cdbe24588ccaa5660af3ffbc815fb4ad0ef4d7d7e6b1bae9"
+     }
+    }
+   ]
+  },
+  {
+   "id": "zoom",
+   "kind": "native-mod",
+   "name": "Zoom",
+   "summary": "Hold a key to zoom in",
+   "authors": [
+    "Horizon"
+   ],
+   "license": "MIT",
+   "source": "https://github.com/horizon-rust/horizon-mods",
+   "versions": [
+    {
+     "version": "2.0.0",
+     "api": "older-format",
+     "game": "26.3",
+     "file": {
+      "name": "zoom-2.0.0.hnmod",
+      "url": "https://raw.githubusercontent.com/shopifygav222/horizon-pocket-edition-ios/{ref}/packaging/ios/older-bundles/zoom-2.0.0.hnmod",
+      "size": 5959,
+      "sha256": "6739a0e6ac599b3c69fe3071f78cf02f14d1fbae787af18d1414db4c7b4b7967"
+     }
+    }
+   ]
+  }
+ ]
+}

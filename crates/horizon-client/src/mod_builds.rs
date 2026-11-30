@@ -111,6 +111,79 @@ pub fn buildable_known() -> &'static std::collections::BTreeSet<String> {
         .unwrap_or_else(|| OWN.get_or_init(|| buildable_in(BUILDABLE, None).unwrap_or_default().1))
 }
 
+/// The older-format mods a build of this release may take (packaging/ios/older-mods.json: the
+/// release's own list, which the game its builds start from was prepared for), and how each is
+/// built.
+const OLDER: &str = include_str!("../../../packaging/ios/older-mods.json");
+
+/// How an older-format mod is built into the app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Older {
+    /// The version this release builds.
+    pub version: String,
+    /// It needs the whole game compiled with it ([`FULL_MINUTES`]), not the 5-minute build: a
+    /// build with it is that long, whatever else it has.
+    pub full: bool,
+}
+
+fn older_in(text: &str) -> std::collections::BTreeMap<String, Older> {
+    let Ok(list) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Default::default();
+    };
+    list["mods"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, m)| {
+            let version = m["version"].as_str()?;
+            names_a_mod(id, version).then(|| {
+                let full = m["route"].as_str() == Some("full");
+                let version = version.to_owned();
+                (id.clone(), Older { version, full })
+            })
+        })
+        .collect()
+}
+
+/// The Catalog's entries for those mods, in the registry index's format
+/// (packaging/ios/registry/older-catalog.json, tools/older_catalog.py): the registry lists that
+/// format no more.
+const OLDER_CATALOG: &str = include_str!("../../../packaging/ios/registry/older-catalog.json");
+
+/// [`OLDER_CATALOG`] as the catalog adds it to the registry's index: a file kept in this
+/// repository (a Mods edition mod's, packaged) is downloaded from the branch or tag the app was
+/// built from, which has it.
+pub fn older_catalog() -> String {
+    let at = option_env!("HORIZON_IOS_BRANCH")
+        .filter(|at| !at.is_empty())
+        .unwrap_or("main");
+    OLDER_CATALOG.replace("{ref}", at)
+}
+
+/// The older-format mods a build of this app's release takes, by id.
+pub fn older() -> &'static std::collections::BTreeMap<String, Older> {
+    static LIST: std::sync::OnceLock<std::collections::BTreeMap<String, Older>> =
+        std::sync::OnceLock::new();
+    LIST.get_or_init(|| older_in(OLDER))
+}
+
+/// The mods of a build (`id@version`) that make it compile the whole game, by id, in order.
+pub fn needs_full(mods: &[String]) -> Vec<String> {
+    needs_full_in(older(), mods)
+}
+
+fn needs_full_in(
+    list: &std::collections::BTreeMap<String, Older>,
+    mods: &[String],
+) -> Vec<String> {
+    let ids: std::collections::BTreeSet<&str> = mods
+        .iter()
+        .map(|m| id_of(m))
+        .filter(|id| list.get(*id).is_some_and(|o| o.full))
+        .collect();
+    ids.into_iter().map(str::to_owned).collect()
+}
+
 /// The most mods a build takes (the service's own limit is its to change; this is the app's).
 pub const MOST_MODS: usize = 24;
 
@@ -303,6 +376,9 @@ impl Pending {
 /// release's notes (whats_new.rs), which a test there keeps in step with this.
 pub const USUAL_MINUTES: u32 = 5;
 
+/// How long a build takes that compiles the whole game ([`Older::full`]), in minutes.
+pub const FULL_MINUTES: &str = "30 to 60";
+
 /// What the Mods page says while a build waits its turn, `minutes` after it was asked for.
 /// GitHub lends a few machines at a time, so a build waits while other players' are made: said
 /// so, with how many are ahead when the service knows, so nobody takes the wait for a build
@@ -317,17 +393,43 @@ pub fn waiting_line(ahead: Option<u32>, minutes: u64) -> String {
     format!("{line} ({minutes} min so far).")
 }
 
-/// What the Mods page says while a build is being made, `minutes` after it was asked for.
-pub fn building_line(minutes: u64) -> String {
-    format!("Building: {minutes} min so far, usually about {USUAL_MINUTES}.")
+/// What the Mods page says while a build is being made, `minutes` after it was asked for;
+/// `full`: it compiles the whole game.
+pub fn building_line(minutes: u64, full: bool) -> String {
+    if full {
+        format!("Building: {minutes} min so far, usually {FULL_MINUTES}.")
+    } else {
+        format!("Building: {minutes} min so far, usually about {USUAL_MINUTES}.")
+    }
 }
 
-/// What the Mods page says of a build before one is asked for.
-pub fn build_note() -> String {
+/// What the Mods page says of a build before one is asked for; `full`: it would compile the
+/// whole game.
+pub fn build_note(full: bool) -> String {
+    let takes = if full {
+        format!("{FULL_MINUTES} minutes")
+    } else {
+        format!("about {USUAL_MINUTES} minutes")
+    };
     format!(
-        "On iPhone and iPad a mod with code is built into the app. Tap Build. It takes about \
-         {USUAL_MINUTES} minutes, longer when many players are building, or no time if someone \
-         built the same mods before. You don't have to wait: keep playing, or close the app."
+        "On iPhone and iPad a mod with code is built into the app. Tap Build. It takes {takes}, \
+         longer when many players are building, or no time if someone built the same mods \
+         before. You don't have to wait: keep playing, or close the app."
+    )
+}
+
+/// Why a build compiles the whole game, said before it is asked for: `full` are the mods that
+/// need it, by the names the page gives them.
+pub fn full_line(full: &[String]) -> String {
+    let (needs, them) = if full.len() == 1 {
+        ("needs", "it")
+    } else {
+        ("need", "them")
+    };
+    format!(
+        "This build takes {FULL_MINUTES} minutes: {} {needs} the whole game built. Without \
+         {them}, a build takes about {USUAL_MINUTES}.",
+        mods_label(full)
     )
 }
 
@@ -561,13 +663,108 @@ mod tests {
 
     #[test]
     fn the_mods_page_says_how_long_a_build_takes_now() {
-        let line = building_line(3);
+        let line = building_line(3, false);
         assert_eq!(line, "Building: 3 min so far, usually about 5.");
-        let note = build_note();
+        let note = build_note(false);
         assert!(note.contains("about 5 minutes, longer when"), "{note}");
         assert!(note.contains("or no time if someone built"));
         // The whole game's compile is no longer what a player waits for.
         assert!(!note.contains("30 to 60"), "{note}");
         assert!(!line.contains("30 to 60"), "{line}");
+    }
+
+    /// A build with an older mod that needs the whole game compiled is that long, and the page
+    /// says which mod makes it so before Build is tapped; one without such a mod is 5 minutes.
+    #[test]
+    fn a_mod_that_needs_the_whole_game_makes_the_whole_build_long_and_is_named() {
+        let list = older_in(
+            r#"{"engine":"e","mods":{
+                "zoom":{"version":"2.0.0","sha256":"x","route":"fast"},
+                "viahorizon":{"version":"0.8.8-dev","sha256":"y","route":"full"},
+                "Bad":{"version":"1","route":"full"}}}"#,
+        );
+        assert_eq!(list.len(), 2, "an id the service refuses is not listed");
+        assert!(!list["zoom"].full && list["viahorizon"].full);
+        let fast = ["zoom@2.0.0".to_owned(), "jei@1.0".to_owned()];
+        assert!(needs_full_in(&list, &fast).is_empty());
+        let mixed = [
+            "zoom@2.0.0".to_owned(),
+            "viahorizon@0.8.8-dev".to_owned(),
+        ];
+        assert_eq!(needs_full_in(&list, &mixed), ["viahorizon"]);
+        assert_eq!(
+            full_line(&["ViaHorizon".to_owned()]),
+            "This build takes 30 to 60 minutes: ViaHorizon needs the whole game built. \
+             Without it, a build takes about 5."
+        );
+        assert!(full_line(&["A".to_owned(), "B".to_owned()]).contains("A and B need the whole"));
+        assert!(build_note(true).contains("It takes 30 to 60 minutes, longer when"));
+        assert_eq!(
+            building_line(12, true),
+            "Building: 12 min so far, usually 30 to 60."
+        );
+    }
+
+    /// The older mods' Catalog entries are an index the catalog reads by the registry's own
+    /// rules (one refused entry would empty the whole catalog), one entry for each mod the
+    /// release builds, in its version.
+    #[test]
+    fn the_older_mods_catalog_is_an_index_the_catalog_reads() {
+        let index = horizon_mod_package::index::Index::parse(&older_catalog())
+            .expect("older-catalog.json is not an index the catalog reads");
+        let listed: std::collections::BTreeSet<&String> =
+            index.projects.iter().map(|p| &p.id).collect();
+        let built: std::collections::BTreeSet<&String> = older().keys().collect();
+        assert_eq!(listed, built, "the catalog's older mods are the release's");
+        for p in &index.projects {
+            assert_eq!(p.versions.len(), 1, "{}", p.id);
+            assert_eq!(p.versions[0].version, older()[&p.id].version, "{}", p.id);
+            assert_eq!(p.versions[0].game, "26.3", "{}", p.id);
+            assert!(!p.summary.trim().is_empty() && !p.authors.is_empty(), "{}", p.id);
+        }
+    }
+
+    /// A file this repository keeps for the catalog is the one its entry names: its size and
+    /// SHA-256, and an older bundle of that mod in that version.
+    #[test]
+    fn the_packaged_older_mods_are_the_files_their_entries_name() {
+        use sha2::Digest;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let index = horizon_mod_package::index::Index::parse(&older_catalog()).unwrap();
+        let mut packaged = 0;
+        for p in &index.projects {
+            let file = &p.versions[0].file;
+            if !file.url.starts_with("https://raw.githubusercontent.com/") {
+                continue;
+            }
+            let path = root.join("packaging/ios/older-bundles").join(&file.name);
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert_eq!(bytes.len() as u64, file.size, "{}", p.id);
+            let digest: String = sha2::Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!(digest, file.sha256, "{}", p.id);
+            let bundle = horizon_mod_package::index::native::legacy::Bundle::read(&path)
+                .unwrap_or_else(|e| panic!("{}: {e}", p.id));
+            assert_eq!(bundle.manifest.id, p.id);
+            assert_eq!(bundle.manifest.version, p.versions[0].version);
+            packaged += 1;
+        }
+        assert!(packaged >= 12, "only {packaged} packaged mods");
+    }
+
+    /// The release's own list reads, and names only mods the service takes.
+    #[test]
+    fn the_releases_older_mods_list_reads() {
+        let list = older();
+        assert!(!list.is_empty(), "packaging/ios/older-mods.json has no mod");
+        for (id, older) in list {
+            assert!(names_a_mod(id, &older.version), "{id}@{}", older.version);
+        }
+        // Left out by the owner: never offered.
+        for out in ["toggle_sprint", "eatinganimation", "serverify", "fence_perch"] {
+            assert!(!list.contains_key(out), "{out}");
+        }
     }
 }

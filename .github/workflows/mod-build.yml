@@ -57,6 +57,7 @@ jobs:
       key: ${{ steps.request.outputs.key }}
       mods: ${{ steps.request.outputs.mods }}
       built_in: ${{ steps.request.outputs.built_in }}
+      older_mods: ${{ steps.request.outputs.older_mods }}
       done: ${{ steps.request.outputs.done }}
     steps:
       - uses: actions/checkout@v4
@@ -139,8 +140,14 @@ jobs:
           if [ -f native-mods/built-in.txt ]; then
             built_in=$(grep -v '^#' native-mods/built-in.txt | tr -s ' \n' ' ' | sed 's/^ *//; s/ *$//')
           fi
+          # The player's older mods: applied with them (ios.yml `mods`), and named apart
+          # (`older_mods`), so the app lists them as the player's.
+          older_mods=""
           for mod in $older; do
-            case " $built_in " in *" $mod "*) ;; *) built_in="${built_in:+$built_in }$mod" ;; esac
+            case " $built_in " in
+              *" $mod "*) ;;
+              *) older_mods="${older_mods:+$older_mods }$mod"; built_in="${built_in:+$built_in }$mod" ;;
+            esac
           done
           # Built already and still kept: nothing to do (the same request, asked again). The
           # workflow's own test builds every time.
@@ -154,9 +161,10 @@ jobs:
             echo "key=$key"
             echo "mods=$mods"
             echo "built_in=$built_in"
+            echo "older_mods=$older_mods"
             echo "done=$done"
           } >> "$GITHUB_OUTPUT"
-          echo "::notice::build $key of $TAG with ${mods:-no catalog mod}${built_in:+ (and $built_in)}"
+          echo "::notice::build $key of $TAG with ${mods:-no catalog mod}${older_mods:+, older mods $older_mods}${built_in:+ (and $built_in)}"
 
   build:
     name: Build the app
@@ -170,6 +178,7 @@ jobs:
     with:
       deliver: true
       mods: ${{ needs.check.outputs.built_in }}
+      older_mods: ${{ needs.check.outputs.older_mods }}
       catalog_mods: ${{ needs.check.outputs.mods }}
       artifact: mod-build-${{ needs.check.outputs.key }}
       # The longest GitHub keeps a build's file: the same mods asked for again within that time
