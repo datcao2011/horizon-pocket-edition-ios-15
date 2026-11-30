@@ -25,6 +25,13 @@ use std::{
 /// Frames to draw into: a pair being drawn, a pair waiting and a pair being shown.
 const FRAMES: usize = 6;
 
+/// Horizon PE: winit runs a window's calls on the main thread on iOS and macOS, and the caller
+/// waits there for it (`maybe_wait_on_main`), even `pre_present_notify`, which does nothing on
+/// either. The main thread waits for the present thread's frames (`frames`), so the present
+/// thread must not call the window there: the game froze within half a second of a world
+/// opening, any world, with frame generation on (issue 17, an iPhone).
+const WINDOW_ON_MAIN_THREAD: bool = cfg!(any(target_os = "ios", target_os = "macos"));
+
 /// `HORIZON_FRAMEGEN_DEBUG=generated`: show only made frames (AMD's debug view), so a
 /// screenshot or an offscreen frame is the made one; `motion`: the same, each made frame
 /// showing what moved on its own in blue (its motion vectors in red and green).
@@ -479,7 +486,9 @@ impl Presenter {
                         target.texture.size(),
                     );
                     queue.submit([encoder.finish()]);
-                    if vsync {
+                    // Not where the window's calls wait for the main thread, which waits
+                    // for this one (WINDOW_ON_MAIN_THREAD).
+                    if vsync && !WINDOW_ON_MAIN_THREAD {
                         window.pre_present_notify();
                     }
                     queue.present(target);
