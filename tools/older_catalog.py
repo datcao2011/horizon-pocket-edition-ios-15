@@ -104,7 +104,6 @@ def main():
     registry = {p['id']: p for p in json.loads(Path('packaging/ios/registry/older.json').read_text(encoding='utf-8'))['projects']}
     projects = []
     BUNDLES.mkdir(parents=True, exist_ok=True)
-    kept = set()
     for mod, want in sorted(listed.items()):
         version = want['version']
         if (Path('native-mods') / mod).is_dir():
@@ -114,7 +113,6 @@ def main():
             data = pack(mod)
             file_name = f'{mod}-{version}.hnmod'
             (BUNDLES / file_name).write_bytes(data)
-            kept.add(file_name)
             file = {'name': file_name,
                     'url': f'https://raw.githubusercontent.com/{REPOSITORY}/{{ref}}/{BUNDLES.as_posix()}/{file_name}',
                     'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
@@ -135,10 +133,9 @@ def main():
             'authors': authors, 'license': licence, 'source': source,
             'versions': [{'version': version, 'api': 'older-format', 'game': GAME, 'file': file}],
         })
-    # A file of a mod no longer listed goes.
-    for stale in BUNDLES.glob('*.hnmod'):
-        if stale.name not in kept:
-            stale.unlink()
+    # A file of a mod no longer listed, or of another version, stays: an app of an earlier
+    # release downloads it from the branch it was built from (mod_builds::older_catalog), so
+    # it is never taken away.
     print(json.dumps({'schema': 1, 'projects': projects}, indent=1, ensure_ascii=False))
     if save_to:
         save_to.write_text(json.dumps(saved, indent=1, sort_keys=True) + '\n', encoding='utf-8')

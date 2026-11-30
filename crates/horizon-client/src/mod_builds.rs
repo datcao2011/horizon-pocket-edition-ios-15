@@ -376,6 +376,11 @@ pub const USUAL_MINUTES: u32 = 5;
 /// How long a build takes that compiles the whole game ([`Older::full`]), in minutes.
 pub const FULL_MINUTES: &str = "30 to 60";
 
+/// The Catalog's tag on an older-format mod's row: the build time with it, short
+/// ([`USUAL_MINUTES`], [`FULL_MINUTES`]; a test keeps them the same).
+pub const OLDER_TAG: &str = "OLDER · 5 MIN";
+pub const OLDER_FULL_TAG: &str = "OLDER · 30-60 MIN";
+
 /// What the Mods page says while a build waits its turn, `minutes` after it was asked for.
 /// GitHub lends a few machines at a time, so a build waits while other players' are made: said
 /// so, with how many are ahead when the service knows, so nobody takes the wait for a build
@@ -656,6 +661,16 @@ mod tests {
         );
         // A service that does not say how many (one set up before 1.1.2).
         assert!(said(None).starts_with("In line for a free machine"));
+    }
+
+    /// The Catalog's row tags say the times the Mods page says.
+    #[test]
+    fn the_catalogs_row_tags_give_the_build_times() {
+        assert_eq!(OLDER_TAG, format!("OLDER · {USUAL_MINUTES} MIN"));
+        assert_eq!(
+            OLDER_FULL_TAG,
+            format!("OLDER · {} MIN", FULL_MINUTES.replace(" to ", "-"))
+        );
     }
 
     #[test]

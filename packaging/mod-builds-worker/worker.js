@@ -405,12 +405,23 @@ async function start(request, env, s, api, fetcher, now) {
   // The older-format mods the release builds (its own list), in its versions; the rest must be
   // catalog mods a build takes.
   const olderMods = await older(s.repo, tag, fetcher, now);
+  const catalogIds = await buildable(s.repo, fetcher, now);
+  // The release's list could not be read now, and a mod asked for may be on it: whether it is
+  // an older one, and whether it needs the whole game compiled, is not known. Asked again, not
+  // refused (the app tries again on a "GitHub did not" answer) and not sent to the wrong
+  // builder.
+  if (olderMods === null && read.mods.some((mod) => !catalogIds?.has(mod.split("@")[0]))) {
+    return refuse(
+      503,
+      "GitHub did not give this release's list of older-format mods. The app asks again shortly.",
+    );
+  }
   const wrong = olderVersion(read.mods, olderMods);
   if (wrong) return refuse(400, wrong);
   const catalogMods = read.mods.filter((mod) => !olderMods?.has(mod.split("@")[0]));
   // A mod that changes the game's own source is in the catalog and in no build: said now, not
   // by a build that fails some minutes in and counts against the device's day.
-  const not = unbuildable(catalogMods, await buildable(s.repo, fetcher, now));
+  const not = unbuildable(catalogMods, catalogIds);
   if (not) return refuse(400, not);
   // One older mod that needs the whole game compiled makes the whole build the release's own.
   const whole = read.mods.some((mod) => olderMods?.get(mod.split("@")[0])?.full);

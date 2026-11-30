@@ -66,8 +66,12 @@ function github({
       }
       // The release's own list of the older-format mods it builds (none: no such file).
       if (pathname.endsWith("/packaging/ios/older-mods.json")) {
-        assert.equal(pathname, `/${REPO}/${TAG}/packaging/ios/older-mods.json`);
+        // Only this test's release has one; another release's is not there, as before 1.1.2.
+        if (pathname !== `/${REPO}/${TAG}/packaging/ios/older-mods.json`) {
+          return new Response("not found", { status: 404 });
+        }
         if (olderMods === null) return new Response("not found", { status: 404 });
+        if (olderMods === "down") return new Response("unavailable", { status: 503 });
         return Response.json({ engine: "starling-0.9.0", mods: olderMods });
       }
       assert.equal(pathname, `/${REPO}/main/packaging/ios/catalog-buildable.json`);
@@ -503,6 +507,26 @@ test("an older-format mod the release builds is taken, in its version, and goes 
   buildableLists.clear();
 });
 
+test("a release's older-mods list that can't be read now asks again for a mod that may be on it", async () => {
+  // A mod the catalog's list doesn't have: older or not, and how built, isn't known now.
+  buildableLists.clear();
+  {
+    const { fetcher, asked } = github({ buildable: { appleskin: "3.0.1" }, olderMods: "down" });
+    const response = await handle(asking(["zoom@2.0.0"]), env(), fetcher, NOW);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /^GitHub did not give this release's list/);
+    assert.equal(posts(asked).length, 0);
+  }
+  // Only catalog mods: nothing waits on that list.
+  {
+    const { fetcher, asked } = github({ buildable: { appleskin: "3.0.1" }, olderMods: "down" });
+    const response = await handle(asking(["appleskin@3.0.1"]), env(), fetcher, NOW);
+    assert.equal(response.status, 202);
+    assert.equal(posts(asked).length, 1);
+  }
+  buildableLists.clear();
+});
+
 test("a release the builder builds is started with it, on its branch, as a player's build", async () => {
   const { fetcher, asked, lists } = github({
     builder: { ref: "main", tags: ["v1.1.1", TAG] },
@@ -851,7 +875,10 @@ test("a build nobody made, a wrong address and a service not set up say so", asy
   const missing = github({ dispatch: 422 });
   const refused = await handle(asking(), env(), missing.fetcher, NOW);
   assert.equal(refused.status, 400);
-  // GitHub down: said, not hidden.
+  // GitHub down: said, not hidden, as an answer the app asks again after (the release's own
+  // list of older mods is the first thing read).
   const down = async () => new Response("no", { status: 500 });
-  assert.equal((await handle(asking(), env(), down, NOW)).status, 502);
+  const unread = await handle(asking(), env(), down, NOW);
+  assert.equal(unread.status, 503);
+  assert.match((await unread.json()).error, /^GitHub did not/);
 });

@@ -191,6 +191,16 @@ jobs:
           if [ -f native-mods/built-in.txt ]; then
             built_in=$(grep -v '^#' native-mods/built-in.txt | tr -s ' \n' ' ' | sed 's/^ *//; s/ *$//')
           fi
+          # One of them asked for as a player's older mod is in the game already: left out, not
+          # applied twice (as mod-build.yml leaves it).
+          kept_older=""
+          for asked in ${older//,/ }; do
+            case " $built_in " in
+              *" ${asked%@*} "*) echo "::notice::${asked%@*} is built into this edition already" ;;
+              *) kept_older="${kept_older:+$kept_older,}$asked" ;;
+            esac
+          done
+          older=$kept_older
           # A trial's file is not a player's: another name, and built every time.
           artifact="mod-trial-$key"
           done=false

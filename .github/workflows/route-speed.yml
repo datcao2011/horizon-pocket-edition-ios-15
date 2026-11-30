@@ -160,6 +160,7 @@ jobs:
       - name: fast, the thirteen applied as a player's build applies them
         run: |
           set -euo pipefail
+          cp -p "$RUNNER_TEMP/base/Cargo.lock" "$RUNNER_TEMP/clean.lock"
           dirs=()
           for mod in $BUILT_IN; do dirs+=("$RUNNER_TEMP/all/$mod"); done
           if ! bash tools/older_mod_apply.sh "$RUNNER_TEMP/base" "$RUNNER_TEMP/prepared" crates/horizon-game \
@@ -168,6 +169,14 @@ jobs:
             exit 1
           fi
           cd "$RUNNER_TEMP/base"
+          # As a player's build does (mod_builder.py lock): the mods only add their own packages
+          # to Cargo.lock, so it stays the game's, and the game's crates are not compiled again.
+          cargo metadata --format-version 1 --offline > /dev/null
+          if diff "$RUNNER_TEMP/clean.lock" Cargo.lock | grep -q '^<'; then
+            echo "::error::the mods change the game's own packages"
+            exit 1
+          fi
+          touch -r "$RUNNER_TEMP/clean.lock" Cargo.lock
           began=$SECONDS
           if ! HORIZON_GAME_BUILD_ID=$COMMIT cargo build -v --release -p horizon-game --bin horizon-client > "$RUNNER_TEMP/fast-build.log" 2>&1; then
             grep -E '^error' -A 14 "$RUNNER_TEMP/fast-build.log" | head -n 160

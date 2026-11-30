@@ -202,6 +202,22 @@ fn built_catalog_mods() -> BTreeMap<String, String> {
     built
 }
 
+/// The ids of the mods this edition is always built with (`native-mods.json`, the Mods
+/// edition's): every build of it has them, so none is asked for.
+fn edition_mods() -> BTreeSet<String> {
+    let info: Value = std::env::current_exe()
+        .ok()
+        .and_then(|exe| std::fs::read_to_string(exe.with_file_name(BUILD_INFO[0])).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    info["mods"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| m["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
 /// Whether this app is a release of this port's own repository as it came: not built in a
 /// player's fork, and with no mods beyond its edition's. Only such an app is updated by
 /// installing the next release over it (game/starling/update_offer.rs): a release has no catalog
@@ -219,6 +235,10 @@ pub(super) fn official_build() -> bool {
 /// folder other ways too.
 fn folder_mods_on(off: &BTreeSet<String>) -> (BTreeMap<String, String>, Vec<String>) {
     let folder = Game::game_dir().join(horizon_client::mod_list::NATIVE_DIR);
+    // The edition's own mods (the Mods edition's fifteen) are in every build of it already: a
+    // file of one in the folder (the original bundle, copied in) is neither built again nor
+    // said to be unbuildable.
+    let edition = edition_mods();
     let mut on = BTreeMap::new();
     let mut untaken = Vec::new();
     let files = std::fs::read_dir(folder)
@@ -234,7 +254,7 @@ fn folder_mods_on(off: &BTreeSet<String>) -> (BTreeMap<String, String>, Vec<Stri
         let Ok(found) = Any::read(&path) else {
             continue;
         };
-        if off.contains(found.id()) {
+        if off.contains(found.id()) || edition.contains(found.id()) {
             continue;
         }
         match &found {
