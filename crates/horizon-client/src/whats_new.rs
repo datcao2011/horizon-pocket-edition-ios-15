@@ -404,7 +404,10 @@ mod tests {
         let notes = notes("1.1.2").expect("1.1.2's notes");
         assert!(notes.mods_list);
         let said = format!("{} older-format mods are in the Catalog", list.len());
-        assert!(notes.new.iter().any(|line| line.starts_with(&said)), "{said}");
+        assert!(
+            notes.new.iter().any(|line| line.starts_with(&said)),
+            "{said}"
+        );
     }
 
     /// 1.1.2's card has its own notes, then 1.1.1's, then 1.1.0's.
