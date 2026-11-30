@@ -486,6 +486,19 @@ mod diagnostic_tests {
 '''
 
 
+class UseAnimation(unittest.TestCase):
+    def test_an_items_use_animation_is_cores(self):
+        old = (
+            "animation: &mut horizon_world::consumable::UseAnimation,\n"
+            "*animation = horizon_world::consumable::UseAnimation::Block;\n"
+        )
+        self.assertEqual(
+            adapt.code(old),
+            "animation: &mut horizon_core::use_animation::UseAnimation,\n"
+            "*animation = horizon_core::use_animation::UseAnimation::Block;\n",
+        )
+
+
 class GameQueues(unittest.TestCase):
     def test_viahorizons_outgoing_worker_gives_way_to_the_games_queue(self):
         new = adapt.game_queues(OUTGOING_WORKER, Path("viahorizon/capture_session.rs"))

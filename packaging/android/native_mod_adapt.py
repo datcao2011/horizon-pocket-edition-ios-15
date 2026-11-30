@@ -187,6 +187,9 @@ CHANGED = (
     ),
     # A tooltip's display from the game's stack (the mod API's `for_stack` takes the API's).
     (r"\b(\w+::item_tooltip)::TooltipDisplay::for_stack\(", r"\1::tooltip_display("),
+    # Horizon PE: an item's use animation is core's (`horizon_world::consumable` only imports it
+    # now, privately: ViaHorizon's sword blocking).
+    (r"\bhorizon_world::consumable::UseAnimation\b", "horizon_core::use_animation::UseAnimation"),
 )
 # `Mob.extra`'s old item ids by name, as `Equipment` slots.
 EQUIPMENT_SLOTS = {
