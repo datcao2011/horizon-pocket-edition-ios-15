@@ -242,17 +242,6 @@ jobs:
         run: |
           export HORIZON_IOS_BUILD_COMMIT="$GITHUB_SHA"
           cargo build --release --keep-going --target "$IOS_TARGET" -p horizon-ios-game
-      # This port's code and Starling's must be warning-free on iOS; the vendored UIKit backend and
-      # registry crates are shown, not failed on.
-      - name: Lint the game for iOS
-        if: ${{ always() && !inputs.mods && !inputs.catalog_mods }}
-        run: |
-          cargo clippy --keep-going --target "$IOS_TARGET" -p horizon-ios-game \
-            --message-format short 2>&1 | tee clippy.log || true
-          if grep -E '^(crates|launcher)/[^:]+:[0-9]+:[0-9]+: (warning|error)' clippy.log; then
-            echo '::error::clippy found the problems above in the game'
-            exit 1
-          fi
       - name: Keep the lockfile the build resolved
         if: ${{ always() && !inputs.mods && !inputs.catalog_mods }}
         run: |
@@ -384,6 +373,43 @@ jobs:
           path: HorizonPE-iOS-unsigned.ipa
           retention-days: ${{ inputs.retention || 30 }}
           if-no-files-found: error
+
+  # This port's code and Starling's must be warning-free on iOS; the vendored UIKit backend and
+  # registry crates are shown, not failed on. On a Mac of its own beside the build: clippy compiles
+  # in its own (check) mode and reuses none of the build's, so the .ipa waited 18 minutes for it
+  # in the same job and now does not; the run still fails on what it finds.
+  lint:
+    needs: stage
+    if: ${{ !cancelled() && (needs.stage.result == 'success' || needs.stage.result == 'skipped') && !inputs.mods && !inputs.catalog_mods }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      IOS_TARGET: aarch64-apple-ios
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the Apple toolchain
+        run: bash tools/ci/ios-toolchain.sh
+      - name: Install Rust and its iOS standard library
+        run: |
+          bash tools/ci/rustup_install.sh --profile minimal --component clippy --target "$IOS_TARGET"
+          rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios-lint-${{ env.IOS_TARGET }}
+          cache-on-failure: true
+      - name: Lint the game for iOS
+        run: |
+          cargo clippy --keep-going --target "$IOS_TARGET" -p horizon-ios-game \
+            --message-format short 2>&1 | tee clippy.log || true
+          if grep -E '^(crates|launcher)/[^:]+:[0-9]+:[0-9]+: (warning|error)' clippy.log; then
+            echo '::error::clippy found the problems above in the game'
+            exit 1
+          fi
 
   simulator:
     needs: stage

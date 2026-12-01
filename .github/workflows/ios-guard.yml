@@ -75,7 +75,9 @@ jobs:
           # The rules that bring a mod's source up to this game (ViaHorizon's among them).
           python3 -m unittest tests.test_native_mod_adapt
 
-  desktop:
+  # The desktop's checks, three jobs side by side (each on a Linux machine of its own, with its own
+  # cache): one after another in one job they took 28 minutes.
+  desktop-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
@@ -86,7 +88,7 @@ jobs:
           bash tools/ci/rustup_install.sh --profile minimal --component clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: guard-desktop
+          shared-key: guard-desktop-lint
           cache-on-failure: true
       # --keep-going: every crate that fails is reported in one run, not only the first. The iOS
       # crates are inert here, and must stay buildable.
@@ -95,6 +97,20 @@ jobs:
           cargo clippy --keep-going -p horizon-client -p horizon-gamecontroller --lib --bins -- -D warnings
           cargo clippy --keep-going -p horizon-ios-game --bins -- -D warnings
           cargo clippy --keep-going -p horizon-ios-prepare --all-targets -- -D warnings
+
+  desktop-gpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and the ALSA and udev headers the client links against
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers
+          bash tools/ci/rustup_install.sh --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: guard-desktop-gpu
+          cache-on-failure: true
       # A shader pack's blocks (waving leaves): the compact layout of terrain keeps each quad's
       # source block, read back through a pack's own vertex stage on the runner's software GPU
       # (Mesa's, installed above). Without an adapter these fail: nothing passes unrun.
@@ -103,6 +119,20 @@ jobs:
           HORIZON_REQUIRE_GPU: 1
         run: |
           cargo test -p horizon-client-render --lib -- --include-ignored compact_records terrain_source_arena_gpu
+
+  desktop-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and the ALSA and udev headers the client links against
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers
+          bash tools/ci/rustup_install.sh --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: guard-desktop-tests
+          cache-on-failure: true
       # The iOS port's host-testable parts: the installer's pack/assemble round trip; and what the
       # iOS gates touch of Starling's render crate (sessions, the control system, the keypad).
       - name: Test the iOS port's host-side code
@@ -128,9 +158,15 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
+      # Tried three times: a download that broke off ("Premature EOF") failed the whole check once.
       - name: Install the NDK Starling's APK pins
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+          for attempt in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::the NDK did not install (try $attempt of 3): again"
+            sleep $((attempt * 15))
+          done
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - name: Install Rust for Android and cargo-ndk
         run: |
