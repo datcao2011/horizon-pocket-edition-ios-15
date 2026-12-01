@@ -638,7 +638,8 @@ mod tests {
     /// `Press::down` with a speed: `rate` hits a second.
     fn paced(p: &mut Press, ms: u64, target: HoldTarget, recharged: bool, rate: u32) -> HoldStep {
         let now = p.start + Duration::from_millis(ms);
-        p.hold.down_paced(now, target, recharged, hold_rate_gap(rate))
+        p.hold
+            .down_paced(now, target, recharged, hold_rate_gap(rate))
     }
 
     #[test]
@@ -648,8 +649,16 @@ mod tests {
         assert_eq!(paced(&mut p, 0, Monster(7), false, 10), HIT, "the press");
         assert_eq!(paced(&mut p, 16, Monster(7), false, 10), IDLE);
         assert_eq!(paced(&mut p, 99, Monster(7), false, 10), IDLE, "not yet");
-        assert_eq!(paced(&mut p, 100, Monster(7), false, 10), HIT, "on the beat");
-        assert_eq!(paced(&mut p, 116, Monster(7), true, 10), IDLE, "a full bar is no hit");
+        assert_eq!(
+            paced(&mut p, 100, Monster(7), false, 10),
+            HIT,
+            "on the beat"
+        );
+        assert_eq!(
+            paced(&mut p, 116, Monster(7), true, 10),
+            IDLE,
+            "a full bar is no hit"
+        );
         // A frame late: the next beat is still at 300, not 315.
         assert_eq!(paced(&mut p, 215, Monster(7), false, 10), HIT);
         assert_eq!(paced(&mut p, 299, Monster(7), false, 10), IDLE);
@@ -661,7 +670,11 @@ mod tests {
         // Cooldown (0) is the hold as it always was.
         let mut q = Press::new();
         assert_eq!(paced(&mut q, 0, Monster(7), false, 0), HIT);
-        assert_eq!(paced(&mut q, 400, Monster(7), false, 0), IDLE, "not recharged");
+        assert_eq!(
+            paced(&mut q, 400, Monster(7), false, 0),
+            IDLE,
+            "not recharged"
+        );
         assert_eq!(paced(&mut q, 625, Monster(7), true, 0), HIT);
     }
 
@@ -714,11 +727,27 @@ mod tests {
     fn a_hold_with_a_speed_spares_what_a_hold_always_spared() {
         let mut p = Press::new();
         assert_eq!(paced(&mut p, 0, Block, false, 12), MINE, "mines");
-        assert_eq!(paced(&mut p, 100, Living(9), false, 12), IDLE, "it walked in front");
-        assert_eq!(paced(&mut p, 200, Thing, false, 12), IDLE, "a thing takes a press");
-        assert_eq!(paced(&mut p, 300, Nothing, false, 12), IDLE, "no swing at air");
+        assert_eq!(
+            paced(&mut p, 100, Living(9), false, 12),
+            IDLE,
+            "it walked in front"
+        );
+        assert_eq!(
+            paced(&mut p, 200, Thing, false, 12),
+            IDLE,
+            "a thing takes a press"
+        );
+        assert_eq!(
+            paced(&mut p, 300, Nothing, false, 12),
+            IDLE,
+            "no swing at air"
+        );
         assert!(!p.up(400));
-        assert_eq!(paced(&mut p, 500, Thing, false, 12), HIT, "the press on a thing");
+        assert_eq!(
+            paced(&mut p, 500, Thing, false, 12),
+            HIT,
+            "the press on a thing"
+        );
         assert_eq!(paced(&mut p, 700, Thing, false, 12), IDLE);
     }
 

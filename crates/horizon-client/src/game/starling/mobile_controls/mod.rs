@@ -236,7 +236,10 @@ impl Game<'_> {
         let recharged = self.legacy_rules()
             || self.hand_strength.scale(0.5, self.main_hand_attack_speed()) >= 1.0;
         let pace = self.hold_attack_pace();
-        let step = self.mobile.attack_hold.down_paced(now, target, recharged, pace);
+        let step = self
+            .mobile
+            .attack_hold
+            .down_paced(now, target, recharged, pace);
         if step.hit {
             self.remote_start_attack();
         }
