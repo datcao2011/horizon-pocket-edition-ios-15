@@ -862,7 +862,13 @@ mod tests {
         for p in &index.projects {
             let v = &p.versions[0];
             // `native-1/<horizon>/<mixins>`, two full revisions.
-            assert_eq!(v.api.len(), "native-1/".len() + 40 + 1 + 40, "{}: {}", p.id, v.api);
+            assert_eq!(
+                v.api.len(),
+                "native-1/".len() + 40 + 1 + 40,
+                "{}: {}",
+                p.id,
+                v.api
+            );
             assert!(v.api.starts_with("native-1/"), "{}: {}", p.id, v.api);
             let kept = root.join("packaging/ios/older-bundles").join(&v.file.name);
             let path = if kept.is_file() {
@@ -872,13 +878,20 @@ mod tests {
             } else {
                 continue;
             };
-            let trust = check_file(&index, p, v, &path)
-                .unwrap_or_else(|e| panic!("{}: {e}", p.id));
+            let trust = check_file(&index, p, v, &path).unwrap_or_else(|e| panic!("{}: {e}", p.id));
             assert!(matches!(trust, Trust::Unsigned), "{}", p.id);
             checked += 1;
         }
-        let all = if fetched.is_some() { index.projects.len() } else { 13 };
-        assert!(checked >= all, "{checked} of {} checked", index.projects.len());
+        let all = if fetched.is_some() {
+            index.projects.len()
+        } else {
+            13
+        };
+        assert!(
+            checked >= all,
+            "{checked} of {} checked",
+            index.projects.len()
+        );
     }
 
     /// A file this repository keeps for the catalog is the one its entry names: its size and
@@ -937,7 +950,10 @@ mod tests {
             Some(Stop::GoesOn(shared.to_owned()))
         );
         // A refusal or no answer at all: asked again.
-        assert_eq!(read_stop(r#"{"error":"GitHub did not stop the build (500)."}"#), None);
+        assert_eq!(
+            read_stop(r#"{"error":"GitHub did not stop the build (500)."}"#),
+            None
+        );
         assert_eq!(read_stop("<html>"), None);
         // What the page says.
         assert_eq!(

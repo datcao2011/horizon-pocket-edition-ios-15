@@ -411,9 +411,8 @@ fn stop_build(
         let shared = theirs;
         let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
         // The same mods asked for again: that build is the player's now.
-        let wanted = || {
-            lock().pending.as_ref().and_then(|p| p.key.as_deref()) == Some(key.as_str())
-        };
+        let wanted =
+            || lock().pending.as_ref().and_then(|p| p.key.as_deref()) == Some(key.as_str());
         // Ends this stop: the page says `line`, and the stop is forgotten unless `kept`.
         let end = |line: Option<(String, bool)>, kept: bool| {
             if !kept {
