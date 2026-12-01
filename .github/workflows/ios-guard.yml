@@ -107,10 +107,14 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers
           bash tools/ci/rustup_install.sh --profile minimal --component clippy
+      # What this job builds (horizon-client-render's tests) desktop-tests builds too: it reads that
+      # job's cache and keeps none of its own, so the three jobs keep two caches, not three, within
+      # GitHub's 10 GB for the repository (full: older caches are dropped, and a job without its
+      # cache builds everything again).
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: guard-desktop-gpu
-          cache-on-failure: true
+          shared-key: guard-desktop-tests
+          save-if: false
       # A shader pack's blocks (waving leaves): the compact layout of terrain keeps each quad's
       # source block, read back through a pack's own vertex stage on the runner's software GPU
       # (Mesa's, installed above). Without an adapter these fail: nothing passes unrun.
