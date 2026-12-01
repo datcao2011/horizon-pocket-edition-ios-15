@@ -47,9 +47,9 @@ Pick one. They are the same game; each adds to the one before it.
 
 | Edition | For you if | Download |
 | --- | --- | --- |
-| **Horizon PE** | You play alone, on servers, or with friends by invite code | [**1.1.1**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.1/HorizonPE-1.1.1.ipa) |
-| **Shared Worlds** | Your group wants one world any of you can open, and voice chat in it | [**1.1.1**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.1-shared-worlds/HorizonPE-1.1.1-SharedWorlds.ipa) |
-| **Shared Worlds + Mods** | You want that, plus 15 mods ready from the first start | [**1.1.1**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.1-shared-worlds-mods/HorizonPE-1.1.1-SharedWorlds-Mods.ipa) |
+| **Horizon PE** | You play alone, on servers, or with friends by invite code | [**1.1.2**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.2/HorizonPE-1.1.2.ipa) |
+| **Shared Worlds** | Your group wants one world any of you can open, and voice chat in it | [**1.1.2**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.2-shared-worlds/HorizonPE-1.1.2-SharedWorlds.ipa) |
+| **Shared Worlds + Mods** | You want that, plus 15 mods ready from the first start | [**1.1.2**](https://github.com/shopifygav222/horizon-pocket-edition-ios/releases/download/v1.1.2-shared-worlds-mods/HorizonPE-1.1.2-SharedWorlds-Mods.ipa) |
 
 You can switch later: install another edition over the app and your worlds, settings and
 accounts stay.
@@ -130,7 +130,9 @@ to 60 minutes; the Mods page names that mod before you tap **Build**. A mod's pa
 author calls it unfinished.
 
 **Servers of older versions.** **ViaHorizon**, in the **Older** tab, lets you join servers of
-Minecraft 1.8 up to 1.21.
+Minecraft 1.8 up to 1.21. Your character still moves by today's rules, so a server with strict
+anti-cheat, such as Hypixel, may pull you back now and then; Hypixel takes today's version itself,
+so join it without ViaHorizon.
 
 **Zoom and waypoint buttons.** A zoom or waypoint mod in the app brings its own touch buttons:
 **zoom**, **waypoint list** and **add waypoint**. They show only while such a mod is in the app,
