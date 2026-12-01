@@ -4960,7 +4960,8 @@ impl OptionsUi {
                 rows.push(Row::Body(
                     "For Hypixel, which doesn't use the attack cooldown of newer versions: \
                      holding Attack hits this many times a second instead of waiting for the \
-                     bar. Only on servers; in your own worlds it still waits for the bar."
+                     bar. Casual is 5 to 7 a second, Competitive 8 to 12. Only on servers; in \
+                     your own worlds it still waits for the bar."
                         .into(),
                     false,
                 ));

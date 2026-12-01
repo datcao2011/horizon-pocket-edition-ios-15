@@ -44,6 +44,9 @@ pub const HOLD_RATE_RANGE: [u32; 2] = [5, 12];
 /// From this many hits a second the setting says it is risky: a server may take it for an
 /// auto-clicker.
 pub const HOLD_RATE_RISKY: u32 = 10;
+/// The fastest speed the slider calls "Casual"; the faster ones are "Competitive" (the owner's
+/// names for the two ranges).
+pub const HOLD_RATE_CASUAL: u32 = 7;
 
 /// The setting as it is used: 0 (Cooldown), or within [`HOLD_RATE_RANGE`] (a file's 3 is 5, its
 /// 99 is 12).
@@ -88,12 +91,14 @@ pub fn hold_rate_at(fraction: f32) -> u32 {
     }
 }
 
-/// What the slider shows after its name.
+/// What the slider shows after its name: the range and the speed, and from
+/// [`HOLD_RATE_RISKY`] that it is risky.
 pub fn hold_rate_label(rate: u32) -> String {
     match hold_rate(rate) {
         0 => "Cooldown".into(),
-        rate if rate >= HOLD_RATE_RISKY => format!("{rate} a second, risky"),
-        rate => format!("{rate} a second"),
+        rate if rate <= HOLD_RATE_CASUAL => format!("Casual, {rate} a second"),
+        rate if rate >= HOLD_RATE_RISKY => format!("Competitive, {rate} a second, risky"),
+        rate => format!("Competitive, {rate} a second"),
     }
 }
 
@@ -767,11 +772,14 @@ mod tests {
         for rate in [0, 5, 6, 7, 8, 9, 10, 11, 12] {
             assert_eq!(hold_rate_at(hold_rate_fraction(rate)), rate, "{rate}");
         }
-        // What it says: the speed, and from 10 that it is risky.
+        // What it says: Casual from 5 to 7, Competitive from 8 to 12, and from 10 risky.
         assert_eq!(hold_rate_label(0), "Cooldown");
-        assert_eq!(hold_rate_label(9), "9 a second");
-        assert_eq!(hold_rate_label(10), "10 a second, risky");
-        assert_eq!(hold_rate_label(12), "12 a second, risky");
+        assert_eq!(hold_rate_label(5), "Casual, 5 a second");
+        assert_eq!(hold_rate_label(7), "Casual, 7 a second");
+        assert_eq!(hold_rate_label(8), "Competitive, 8 a second");
+        assert_eq!(hold_rate_label(9), "Competitive, 9 a second");
+        assert_eq!(hold_rate_label(10), "Competitive, 10 a second, risky");
+        assert_eq!(hold_rate_label(12), "Competitive, 12 a second, risky");
     }
 
     #[test]
