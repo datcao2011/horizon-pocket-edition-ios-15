@@ -24,7 +24,12 @@ fn every_older_mod_file_the_ios_catalog_lists_may_be_downloaded() {
     };
     let text = include_str!("../../../packaging/ios/registry/older-catalog.json");
     let mut kept = 0;
-    for at in ["sync/0.9.0", "sync/0.9.0-shared-worlds-mods", "v1.1.2", "main"] {
+    for at in [
+        "sync/0.9.0",
+        "sync/0.9.0-shared-worlds-mods",
+        "v1.1.2",
+        "main",
+    ] {
         let index: serde_json::Value = serde_json::from_str(&text.replace("{ref}", at)).unwrap();
         let projects = index["projects"].as_array().unwrap();
         assert_eq!(projects.len(), 36);
