@@ -245,6 +245,78 @@ impl PlaceHold {
     }
 }
 
+/// Horizon PE: the Bridge button (`layout::Control::Bridge`; the game's side is
+/// game/starling/mobile_controls: `bridge_step`). Bridging on a phone is aiming: the crosshair
+/// has to stay on the side of the block the player stands on, at its edge, while a thumb walks
+/// them backwards. A tap turns the player to look straight back along the way they faced (the
+/// nearest of the four directions) and down at the angle that puts the crosshair on that side
+/// as a crouched player comes to the edge; while it is on they crouch, and a block in hand goes
+/// on that side alone. It places nothing by itself and turns nothing after the tap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BridgeView {
+    /// The way the bridge grows: the side of the block stood on that each new block goes on
+    /// (from it to the new one, as [`PlaceHold`] names a side).
+    pub face: [i32; 3],
+    /// Looking straight back along it, in the game's degrees (0 south, 90 west).
+    pub yaw: f32,
+    /// And down, in the game's degrees (90 is straight down).
+    pub pitch: f32,
+}
+
+/// The steps a crouched player is held back from an edge in (`Player.maybeBackOffFromEdge`):
+/// the game stops them less than one step short of where their box would leave the block.
+const EDGE_STEP: f64 = 0.05;
+
+impl BridgeView {
+    /// The bridge a player looking at `yaw` faces, for a crouched player `half_width` wide each
+    /// side of their middle, with eyes `eye` above their feet.
+    pub fn facing(yaw: f32, half_width: f64, eye: f64) -> Self {
+        // The game's yaw a quarter at a time: 0 south (+Z), 1 west (-X), 2 north (-Z), 3 east.
+        let quarter = (f64::from(yaw) / 90.0).round().rem_euclid(4.0) as u8;
+        let face = match quarter {
+            0 => [0, 0, 1],
+            1 => [-1, 0, 0],
+            2 => [0, 0, -1],
+            _ => [1, 0, 0],
+        };
+        Self {
+            face,
+            yaw: f32::from((quarter + 2) % 4) * 90.0,
+            pitch: bridge_pitch(half_width, eye),
+        }
+    }
+    /// The way the bridge grows, in words.
+    pub fn direction(&self) -> &'static str {
+        match self.face {
+            [0, 0, 1] => "south",
+            [-1, 0, 0] => "west",
+            [0, 0, -1] => "north",
+            _ => "east",
+        }
+    }
+}
+
+/// The view down, in degrees, that puts the crosshair on the side of the block a crouched
+/// player stands on as they come to its edge. The game stops them with their middle from one
+/// [`EDGE_STEP`] short of `half_width` past the edge up to `half_width` past it (their box still
+/// over the block); from there a ray `eye` above the block's top, looking straight back, crosses
+/// the side's plane below the top while its pitch is steeper than `eye / (half_width - step)`,
+/// and above the bottom (1 lower) while it is flatter than `(eye + 1) / half_width`. The middle
+/// of the two is on the side from every place they can stop at.
+pub fn bridge_pitch(half_width: f64, eye: f64) -> f32 {
+    // A player so small that a step is half of them (a server's scale): they stop no farther
+    // back than half of their half width.
+    let nearest = (half_width - EDGE_STEP).max(half_width / 2.0);
+    let steepest = (eye / nearest).atan();
+    let flattest = ((eye + 1.0) / half_width).atan();
+    ((steepest + flattest) / 2.0).to_degrees() as f32
+}
+
+/// The turn from `from` to `to` (degrees of yaw) the short way round, in -180..180.
+pub fn turn_to(from: f32, to: f32) -> f32 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
 /// The finger that landed on the hotbar and slides along it.
 #[derive(Debug, Default)]
 pub struct HotbarSlide {
@@ -452,7 +524,7 @@ pub fn fit_hotbar(room: &HotbarRoom) -> HotbarFit {
 }
 
 /// What a player set for the phone and the hand, not for one layout: where the virtual mouse's
-/// LMB and RMB stand, the hotbar's size and magnifier, how holding Attack and Use act (and the hold's speed), and the hitboxes' size. A preset, the other
+/// LMB and RMB stand, the hotbar's size and magnifier, how holding Attack and Use act (and the hold's speed), the hitboxes' size and the Bridge button. A preset, the other
 /// control system and "Default" bring layouts of their own, and upstream carries a list of such
 /// settings over each of them by hand; these are ours on that list. Without it the pair of
 /// buttons was back at its factory place after any of them.
@@ -467,6 +539,7 @@ pub struct Own {
     hitbox_scale: f32,
     hitbox_on_servers: bool,
     hold_attack_rate: u32,
+    bridge_button: bool,
 }
 
 impl super::layout::Settings {
@@ -481,6 +554,7 @@ impl super::layout::Settings {
             hitbox_scale: self.hitbox_scale,
             hitbox_on_servers: self.hitbox_on_servers,
             hold_attack_rate: self.hold_attack_rate,
+            bridge_button: self.bridge_button,
         }
     }
 
@@ -494,6 +568,7 @@ impl super::layout::Settings {
         self.hitbox_scale = own.hitbox_scale;
         self.hitbox_on_servers = own.hitbox_on_servers;
         self.hold_attack_rate = own.hold_attack_rate;
+        self.bridge_button = own.bridge_button;
     }
 }
 
@@ -516,6 +591,7 @@ mod tests {
             hitbox_scale: 1.5,
             hitbox_on_servers: true,
             hold_attack_rate: 9,
+            bridge_button: true,
             ..Settings::default()
         };
         let own = s.own();
@@ -780,6 +856,101 @@ mod tests {
         assert_eq!(hold_rate_label(9), "Competitive, 9 a second");
         assert_eq!(hold_rate_label(10), "Competitive, 10 a second, risky");
         assert_eq!(hold_rate_label(12), "Competitive, 12 a second, risky");
+    }
+
+    /// The game's view vector for a yaw and pitch (`Entity.calculateViewVector`).
+    fn view(yaw: f32, pitch: f32) -> [f64; 3] {
+        let (y, p) = (f64::from(yaw).to_radians(), f64::from(pitch).to_radians());
+        [-y.sin() * p.cos(), -p.sin(), y.cos() * p.cos()]
+    }
+
+    #[test]
+    fn the_bridge_grows_the_way_the_player_faces_and_they_look_straight_back() {
+        let cases: [(f32, [i32; 3], &str); 14] = [
+            (0.0, [0, 0, 1], "south"),
+            (44.0, [0, 0, 1], "south"),
+            (46.0, [-1, 0, 0], "west"),
+            (90.0, [-1, 0, 0], "west"),
+            (134.9, [-1, 0, 0], "west"),
+            (180.0, [0, 0, -1], "north"),
+            (269.0, [1, 0, 0], "east"),
+            (316.0, [0, 0, 1], "south"),
+            (-1.0, [0, 0, 1], "south"),
+            (-90.0, [1, 0, 0], "east"),
+            (-179.0, [0, 0, -1], "north"),
+            (810.0, [-1, 0, 0], "west"),
+            (-450.0, [1, 0, 0], "east"),
+            (3600.0, [0, 0, 1], "south"),
+        ];
+        for (yaw, face, name) in cases {
+            let bridge = BridgeView::facing(yaw, 0.3, 1.27);
+            assert_eq!(bridge.face, face, "{yaw}");
+            assert_eq!(bridge.direction(), name, "{yaw}");
+            // Where they looked: more along the bridge than any other way.
+            let before = view(yaw, 0.0);
+            let along = before[0] * f64::from(face[0]) + before[2] * f64::from(face[2]);
+            assert!(along >= std::f64::consts::FRAC_1_SQRT_2 - 1e-6, "{yaw}");
+            // Where they look now: exactly back along it, level with the world's axes.
+            let after = view(bridge.yaw, 0.0);
+            assert!((after[0] + f64::from(face[0])).abs() < 1e-6, "{yaw}");
+            assert!((after[2] + f64::from(face[2])).abs() < 1e-6, "{yaw}");
+            assert!((0.0..360.0).contains(&bridge.yaw), "{yaw}");
+        }
+    }
+
+    #[test]
+    fn the_bridge_view_puts_the_crosshair_on_the_side_wherever_the_edge_stops_a_crouch() {
+        // The game's crouching player at scale 1: 0.6 wide, eyes 1.27 up.
+        let pitch = bridge_pitch(0.3, 1.27);
+        assert!((80.6..80.75).contains(&pitch), "{pitch}");
+        // The scales a server may give a player (a quarter to twice), each of the four ways.
+        for scale in [0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
+            let (half, eye) = (0.3 * scale, 1.27 * scale);
+            for yaw in [0.0, 90.0, 180.0, 270.0] {
+                let bridge = BridgeView::facing(yaw, half, eye);
+                let dir = view(bridge.yaw, bridge.pitch);
+                let face = bridge.face.map(f64::from);
+                // The block stood on: its top at 0, the side's plane 0.5 out from its middle.
+                let nearest = (half - EDGE_STEP).max(half / 2.0);
+                for step in 0..=20 {
+                    let past = nearest + (half - nearest) * f64::from(step) / 20.0;
+                    // The eye: `past` beyond the side's plane, `eye` above the top.
+                    let out = 0.5 + past;
+                    let start = [face[0] * out, eye, face[2] * out];
+                    // Where the ray crosses the side's plane (0.5 out along the face).
+                    let speed = dir[0] * face[0] + dir[2] * face[2];
+                    assert!(speed < 0.0, "it looks back towards the block");
+                    let t = -past / speed;
+                    let at = [0, 1, 2].map(|i| start[i] + dir[i] * t);
+                    assert!(t > 0.0 && t < 4.5, "within reach: {t}");
+                    // Below the top and above the bottom, with room to spare; straight across.
+                    assert!(
+                        (-0.98..-0.02).contains(&at[1]),
+                        "scale {scale}, yaw {yaw}, {past} past: crosses at {:?}",
+                        at
+                    );
+                    let across = [at[0] * face[2].abs(), at[2] * face[0].abs()];
+                    assert!(across.iter().all(|v| v.abs() < 1e-9));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_turn_to_the_bridge_view_goes_the_short_way() {
+        assert_eq!(turn_to(350.0, 10.0), 20.0);
+        assert_eq!(turn_to(10.0, 350.0), -20.0);
+        assert_eq!(turn_to(720.0, 90.0), 90.0);
+        assert_eq!(turn_to(-450.0, 0.0), 90.0);
+        assert_eq!(turn_to(90.0, 90.0), 0.0);
+        for from in [-725.5f32, -90.0, 0.0, 33.3, 179.0, 181.0, 1000.0] {
+            for to in [0.0f32, 90.0, 180.0, 270.0] {
+                let turn = turn_to(from, to);
+                assert!((-180.0..180.0).contains(&turn), "{from} {to}");
+                let missed = turn_to(from + turn, to);
+                assert!(missed.abs() < 1e-3, "{from} {to}: {missed}");
+            }
+        }
     }
 
     #[test]

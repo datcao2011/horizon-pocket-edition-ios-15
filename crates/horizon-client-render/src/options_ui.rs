@@ -283,6 +283,7 @@ impl Opt {
             // "Wider hitboxes on servers", was cut off on a phone).
             Opt::TouchHitboxServers => "On servers too",
             Opt::TouchHoldAttackRate => "Hold Attack speed",
+            Opt::TouchBridgeButton => "Bridge button",
             Opt::TouchMouseSensitivity => "Virtual mouse sensitivity",
             Opt::TouchAnalog => "360-degree movement",
             Opt::TouchCircleSize => "Touch circle size",
@@ -704,6 +705,7 @@ impl Opt {
                 Some(if s.touch.keyboard_button { "On" } else { "Off" }.into())
             }
             Opt::TouchOffhand => Some(if s.touch.offhand_button { "On" } else { "Off" }.into()),
+            Opt::TouchBridgeButton => Some(if s.touch.bridge_button { "On" } else { "Off" }.into()),
             Opt::TouchShield => Some(
                 if s.touch.shield_button {
                     "Button"
@@ -735,9 +737,13 @@ impl Opt {
                     "100% (off)".into()
                 })
             }
-            Opt::TouchHoldAttackRate => Some(crate::android_controls::pocket::hold_rate_label(
-                s.touch.hold_attack_rate,
-            )),
+            // With "Hold Attack to keep hitting" off a speed does nothing: the slider says so
+            // (moving it turns the hold on again).
+            Opt::TouchHoldAttackRate => Some(if s.touch.hold_attack {
+                crate::android_controls::pocket::hold_rate_label(s.touch.hold_attack_rate)
+            } else {
+                "Hold Attack is off".into()
+            }),
             Opt::TouchHitboxServers => Some(
                 if s.touch.hitbox_on_servers {
                     "ON"
@@ -1389,6 +1395,12 @@ impl Opt {
             Opt::TouchMouseButton => s.touch.virtual_mouse_enabled ^= true,
             Opt::TouchKeyboardButton => s.touch.keyboard_button ^= true,
             Opt::TouchOffhand => s.touch.offhand_button ^= true,
+            Opt::TouchBridgeButton => {
+                s.touch.bridge_button ^= true;
+                // The switch decides: a show or hide from the layout editor's list gives way.
+                let bridge = crate::android_controls::layout::Control::Bridge as usize;
+                s.touch.button_visibility[bridge] = 0;
+            }
             Opt::TouchShield => s.touch.shield_button ^= true,
             Opt::TouchLeftHand => s.touch.left_handed ^= true,
             Opt::TouchSprintButton => s.touch.sprint_button ^= true,
@@ -4970,6 +4982,18 @@ impl OptionsUi {
                      ban you."
                         .into(),
                     true,
+                ));
+                // Horizon PE: the Bridge button (android_controls/pocket.rs `BridgeView`).
+                rows.push(Row::Header("Bridging"));
+                rows.push(Row::Big(Opt::TouchBridgeButton));
+                rows.push(Row::Body(
+                    "Tap Bridge facing where the bridge should go (straight north, east, south \
+                     or west, the nearest): you turn to face back, look down at the angle \
+                     bridging needs and crouch. Walk back holding Use: each block goes on the \
+                     side of the one you stand on as you reach its edge. Swipe to look around, \
+                     or tap Bridge again, to stop."
+                        .into(),
+                    false,
                 ));
                 rows.push(Row::Header("Control Hub & Feedback"));
                 rows.extend(pairs(&[

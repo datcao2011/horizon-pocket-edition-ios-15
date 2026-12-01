@@ -40,6 +40,20 @@ pub(super) struct MobileControls {
     pub hotbar: horizon_client::android_controls::pocket::HotbarSlide,
     /// Horizon PE: the hold of the Use button that is placing blocks (`place_hold_step`).
     place_hold: horizon_client::android_controls::pocket::PlaceHold,
+    /// Horizon PE: the Bridge button's hold on the view, while it is on (`bridge_step`).
+    bridge: Option<Bridging>,
+}
+
+/// Horizon PE: the Bridge button on (`pocket::BridgeView`).
+#[derive(Clone, Copy, Debug)]
+struct Bridging {
+    /// The side of the block stood on that blocks go on.
+    face: [i32; 3],
+    /// The view it turned the player to: another turn (a swipe, the server) ends it.
+    yaw: f32,
+    pitch: f32,
+    /// The dimension it began in: another one ends it.
+    dim: Dim,
 }
 
 /// How much of a turn is kept while a held Attack button steers over a creature.
@@ -267,6 +281,15 @@ impl Game<'_> {
     /// Only for the touch controls and only for blocks: a tool swept over the ground, a mouse
     /// and a controller act as they always did.
     pub(in crate::game) fn place_hold_step(&mut self, repeat: bool) -> bool {
+        // Horizon PE: the Bridge button: a block goes on the bridge's side and nowhere else, at
+        // the press as at each repeat (never on top of the block stood on, which the crosshair
+        // is on until the player comes to its edge). What else a hand holds is left alone.
+        if let Some(bridge) = self.mobile.bridge {
+            if self.block_in_hand() && self.pick_entity_hit().is_none() {
+                return self.pick().is_some_and(|hit| hit.face == bridge.face);
+            }
+            return true;
+        }
         if !repeat {
             self.mobile.place_hold.reset();
             return true;
@@ -274,16 +297,114 @@ impl Game<'_> {
         if !self.touch_shown() || !self.mobile.controls.settings.place_one_way {
             return true;
         }
-        let block_in_hand = self
-            .held()
-            .into_iter()
-            .chain(self.offhand.as_ref())
-            .any(|s| self.items().get(&s.item).is_some_and(|i| i.block.is_some()));
-        if !block_in_hand || self.pick_entity_hit().is_some() {
+        if !self.block_in_hand() || self.pick_entity_hit().is_some() {
             return true;
         }
         self.pick()
             .is_none_or(|hit| self.mobile.place_hold.allows(hit.face))
+    }
+    /// A block in either hand.
+    fn block_in_hand(&self) -> bool {
+        self.held()
+            .into_iter()
+            .chain(self.offhand.as_ref())
+            .any(|s| self.items().get(&s.item).is_some_and(|i| i.block.is_some()))
+    }
+    /// Horizon PE: the Bridge button holds the view (for the gyroscope, and crouch).
+    pub(in crate::game) fn bridging(&self) -> bool {
+        self.mobile.bridge.is_some()
+    }
+    /// Horizon PE: the Bridge button (`pocket::BridgeView`) this frame: a tap (`tapped`) turns
+    /// it on, or off. It ends by itself when the player looks elsewhere (a swipe, the server
+    /// turning them), dies, leaves the world or its dimension, rides, flies, swims or glides.
+    /// While it is on they crouch, given back as soon as they are in play after a screen.
+    fn bridge_step(&mut self, tapped: bool) {
+        let Some(bridge) = self.mobile.bridge else {
+            if tapped {
+                self.start_bridge();
+            }
+            return;
+        };
+        use horizon_client::android_controls::pocket::turn_to;
+        let looked = turn_to(bridge.yaw, self.yaw).abs() > 0.01
+            || (self.pitch - bridge.pitch).abs() > 0.01;
+        let stopped = self.bridge_refusal().is_some() || self.dim != bridge.dim;
+        if tapped || looked || stopped {
+            self.mobile.bridge = None;
+            self.sync_toggle(0);
+            if self.player.is_some() {
+                self.bridge_line("Bridge off");
+            }
+            return;
+        }
+        if self.screen == Screen::Playing
+            && !self.keys.held(horizon_client::actions::Action::Sneak)
+        {
+            self.sync_toggle(0);
+        }
+    }
+    /// Why the player can't bridge now: None when they can. An empty reason is said nowhere
+    /// (no world, or dead).
+    fn bridge_refusal(&self) -> Option<&'static str> {
+        let Some(player) = self.player.as_ref() else {
+            return Some("");
+        };
+        if player.health.dead_or_dying() || self.screen == Screen::Dead {
+            return Some("");
+        }
+        if self.riding.is_some() {
+            return Some("Bridge: get out of the vehicle first");
+        }
+        if player.flying {
+            return Some("Bridge: stop flying first");
+        }
+        use horizon_client::pose::Pose;
+        if player.swimming || matches!(player.pose, Pose::Swimming | Pose::FallFlying) {
+            return Some("Bridge: not while swimming or gliding");
+        }
+        None
+    }
+    /// The Bridge button tapped while off: turn the player to bridge the way they face.
+    fn start_bridge(&mut self) {
+        if let Some(why) = self.bridge_refusal() {
+            if !why.is_empty() {
+                self.bridge_line(why);
+            }
+            return;
+        }
+        let Some(player) = self.player.as_ref() else {
+            return;
+        };
+        if !player.ground.on_ground {
+            self.bridge_line("Bridge: stand on a block first");
+            return;
+        }
+        // The crouch it holds, at the player's own size.
+        let crouched = horizon_client::pose::Pose::Crouching.dimensions(player.scale);
+        let view = horizon_client::android_controls::pocket::BridgeView::facing(
+            self.yaw,
+            f64::from(crouched.width) / 2.0,
+            f64::from(crouched.eye_height),
+        );
+        let turn = horizon_client::android_controls::pocket::turn_to(self.yaw, view.yaw);
+        let tilt = view.pitch - self.pitch;
+        self.turn_player(f64::from(turn) / 0.15, f64::from(tilt) / 0.15);
+        self.mobile.bridge = Some(Bridging {
+            face: view.face,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            dim: self.dim,
+        });
+        self.sync_toggle(0);
+        self.bridge_line(&format!(
+            "Bridging {}: walk back holding Use. Swipe or tap Bridge to stop.",
+            view.direction()
+        ));
+    }
+    /// A line of the Bridge button's above the hotbar, on this screen alone.
+    fn bridge_line(&mut self, line: &str) {
+        self.titles
+            .set_overlay(horizon_client::text::Text::literal(line), false);
     }
     /// Horizon PE: a use on the side `face` of a block did something.
     pub(in crate::game) fn place_hold_used(&mut self, face: [i32; 3]) {
@@ -491,6 +612,7 @@ impl Game<'_> {
         let settings = std::mem::take(&mut tc.settings_requested);
         let waypoints = std::mem::take(&mut tc.waypoints_requested);
         let add_waypoint = std::mem::take(&mut tc.add_waypoint_requested);
+        let bridge_tapped = std::mem::take(&mut tc.bridge_requested);
         // Zoomed while the button says so (tapped on, or a finger on it), in play.
         let zoom = tc.zoom_held() && !in_menu && !editing && self.focused;
         if let Some(held_use) = tap {
@@ -506,6 +628,9 @@ impl Game<'_> {
             state.triggers[1] = trigger;
         }
         self.pad.set_touch_state(state);
+        // Horizon PE: the Bridge button: on or off, kept while it may be.
+        self.bridge_step(bridge_tapped && shown && !in_menu && !editing);
+        self.mobile.controls.bridge_on = self.mobile.bridge.is_some();
         // The chat and camera buttons act as their mappings, not as the D-pad buttons that held
         // them: Horizon's controller layout moved chat to D-pad up and the radial menu to right.
         for (requested, action) in [(chat, "key.chat"), (perspective, "key.togglePerspective")] {

@@ -876,6 +876,8 @@ pub enum Opt {
     TouchHitboxServers,
     /// Horizon PE: `touch.hold_attack_rate`.
     TouchHoldAttackRate,
+    /// Horizon PE: `touch.bridge_button`.
+    TouchBridgeButton,
     TouchDynamicJoystick,
     TouchDynamicAreaX,
     TouchDynamicAreaY,
