@@ -326,8 +326,8 @@ impl Game<'_> {
             return;
         };
         use horizon_client::android_controls::pocket::turn_to;
-        let looked = turn_to(bridge.yaw, self.yaw).abs() > 0.01
-            || (self.pitch - bridge.pitch).abs() > 0.01;
+        let looked =
+            turn_to(bridge.yaw, self.yaw).abs() > 0.01 || (self.pitch - bridge.pitch).abs() > 0.01;
         let stopped = self.bridge_refusal().is_some() || self.dim != bridge.dim;
         if tapped || looked || stopped {
             self.mobile.bridge = None;
@@ -337,8 +337,7 @@ impl Game<'_> {
             }
             return;
         }
-        if self.screen == Screen::Playing
-            && !self.keys.held(horizon_client::actions::Action::Sneak)
+        if self.screen == Screen::Playing && !self.keys.held(horizon_client::actions::Action::Sneak)
         {
             self.sync_toggle(0);
         }

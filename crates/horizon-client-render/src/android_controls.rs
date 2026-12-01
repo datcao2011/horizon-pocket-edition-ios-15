@@ -3117,7 +3117,10 @@ mod tests {
         for mode in [Mode::Crosshair, Mode::Tap, Mode::Dpad] {
             touch.settings.mode = mode;
             let bridge = touch.placement(Control::Bridge).rect(touch.aspect());
-            assert!(bridge[0] >= 0.0 && bridge[0] + bridge[2] <= 1.0, "{bridge:?}");
+            assert!(
+                bridge[0] >= 0.0 && bridge[0] + bridge[2] <= 1.0,
+                "{bridge:?}"
+            );
             for c in Control::ALL {
                 if c == Control::Bridge || c == Control::Move || !touch.visible(c) {
                     continue;
@@ -3127,7 +3130,10 @@ mod tests {
                     || r[0] + r[2] <= bridge[0]
                     || bridge[1] + bridge[3] <= r[1]
                     || r[1] + r[3] <= bridge[1];
-                assert!(apart, "{mode:?}: {c:?} {r:?} and the Bridge button {bridge:?}");
+                assert!(
+                    apart,
+                    "{mode:?}: {c:?} {r:?} and the Bridge button {bridge:?}"
+                );
             }
         }
         touch.settings.mode = Mode::Crosshair;
@@ -3161,7 +3167,10 @@ mod tests {
         for row in old["layouts"].as_array_mut().unwrap() {
             row.as_array_mut().unwrap().truncate(18);
         }
-        old["button_visibility"].as_array_mut().unwrap().truncate(18);
+        old["button_visibility"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(18);
         old.as_object_mut().unwrap().remove("bridge_button");
         let restored: Settings = serde_json::from_value(old).unwrap();
         assert_eq!(restored.layouts, settings.layouts);

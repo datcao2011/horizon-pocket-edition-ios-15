@@ -705,7 +705,17 @@ impl Opt {
                 Some(if s.touch.keyboard_button { "On" } else { "Off" }.into())
             }
             Opt::TouchOffhand => Some(if s.touch.offhand_button { "On" } else { "Off" }.into()),
-            Opt::TouchBridgeButton => Some(if s.touch.bridge_button { "On" } else { "Off" }.into()),
+            // Whether it is shown, by this switch or by the layout editor's list.
+            Opt::TouchBridgeButton => Some(
+                if s.touch
+                    .visible(crate::android_controls::layout::Control::Bridge)
+                {
+                    "On"
+                } else {
+                    "Off"
+                }
+                .into(),
+            ),
             Opt::TouchShield => Some(
                 if s.touch.shield_button {
                     "Button"
@@ -1396,10 +1406,11 @@ impl Opt {
             Opt::TouchKeyboardButton => s.touch.keyboard_button ^= true,
             Opt::TouchOffhand => s.touch.offhand_button ^= true,
             Opt::TouchBridgeButton => {
-                s.touch.bridge_button ^= true;
-                // The switch decides: a show or hide from the layout editor's list gives way.
-                let bridge = crate::android_controls::layout::Control::Bridge as usize;
-                s.touch.button_visibility[bridge] = 0;
+                // The other of what is shown now (by this switch or by the layout editor's
+                // list); the editor's show or hide gives way to the switch from here on.
+                let bridge = crate::android_controls::layout::Control::Bridge;
+                s.touch.bridge_button = !s.touch.visible(bridge);
+                s.touch.button_visibility[bridge as usize] = 0;
             }
             Opt::TouchShield => s.touch.shield_button ^= true,
             Opt::TouchLeftHand => s.touch.left_handed ^= true,
