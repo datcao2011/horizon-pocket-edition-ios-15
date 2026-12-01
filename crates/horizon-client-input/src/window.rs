@@ -310,6 +310,467 @@ pub fn end_frame_on_grid(
     }
 }
 
+/// Horizon PE: which way an iPhone holds a frame cap that is half its screen's highest rate (a cap
+/// of 60 on a 120 Hz screen): [`CapPacing`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CapMode {
+    /// The screen asked for the cap's own rate ([`display_rate_for`]): it hands out an image a
+    /// refresh, and nothing of the game's waits beside it.
+    #[default]
+    Screen,
+    /// The screen at its highest rate, frames paced by a timer to every other refresh
+    /// ([`display_paced_wait`]), as 1.1.1 did.
+    Timer,
+}
+
+/// No frame counts for this long once a world, a dimension or a pack begins (chunks load, a pack's
+/// programs are made).
+pub const CAP_WARMUP: std::time::Duration = std::time::Duration::from_secs(10);
+/// Nor for this long once a screen over the world closes, the game goes on after a pause, the app
+/// comes back to the front, or the way changes.
+pub const CAP_SETTLE: std::time::Duration = std::time::Duration::from_secs(1);
+/// A choice is made on the frames of this last while.
+pub const CAP_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
+/// At the cap's rate, frames miss it once one in five takes more than one and a half refreshes:
+/// the screen showed it a refresh late. One hitch (a chunk being made) is not one in five.
+pub const CAP_MISS_SHARE: f64 = 0.2;
+/// At the timer's, frames are light enough for the screen's way again once nine in ten took no
+/// more than half the cap's time to get their image.
+pub const CAP_LIGHT_SHARE: f64 = 0.5;
+/// The first try of the screen's way again after it missed; each later miss doubles the wait, up
+/// to [`CAP_RETRY_MOST`].
+pub const CAP_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(15);
+pub const CAP_RETRY_MOST: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// A frame [`CapPacing`] counted.
+#[derive(Clone, Copy, Debug)]
+struct PacedFrame {
+    at: std::time::Instant,
+    /// From the last frame's image to this one's.
+    interval: std::time::Duration,
+    /// From the frame's start (the end of the last one's wait) to its image: the game's own work,
+    /// and the wait for an image while the graphics chip still has the earlier ones.
+    busy: std::time::Duration,
+}
+
+/// Horizon PE: how an iPhone holds a frame cap of half its screen's highest rate (60 on a 120 Hz
+/// screen). Two ways, each right for some frames:
+/// - [`CapMode::Screen`]: the screen at the cap's own rate. Exact while frames fit a refresh (the
+///   timer's way showed 50 to 58 at a cap of 60 on the owner's iPhone). But iOS then gives the
+///   graphics chip only the speed that rate needs, and frames that come close start to miss: each
+///   miss waits a whole refresh. With BSL, 60 became 40 (1.1.2).
+/// - [`CapMode::Timer`]: the screen at its highest rate, frames paced by a timer. A miss costs half
+///   as much and the chip keeps its speed: BSL held 60 at a cap of 60 (1.1.1), and 60 to 70 at a
+///   cap of 120 (1.1.2).
+///
+/// So a cap and pack begins with the screen's way, and turns to the timer's once its frames miss
+/// ([`CAP_MISS_SHARE`] of [`CAP_WINDOW`]); the timer's goes back to the screen's once frames are
+/// light ([`CAP_LIGHT_SHARE`]), and then no sooner than [`CAP_RETRY_FIRST`] after the last turn,
+/// twice as long for each later miss: a load on the border does not go back and forth. Only frames
+/// of a world in play count, and none for a while after it begins ([`CAP_WARMUP`],
+/// [`CAP_SETTLE`]). What each cap and pack ended on is kept between starts ([`CapPacing::learned`]),
+/// so BSL begins on the timer's way at once.
+#[derive(Debug, Default)]
+pub struct CapPacing {
+    mode: CapMode,
+    /// The screen's way missed this many times for this cap and pack.
+    misses: u32,
+    /// The cap and pack (`""`: none) it is deciding for.
+    context: Option<(i32, String)>,
+    /// What the other caps and packs ended on.
+    learned: std::collections::BTreeMap<(i32, String), (CapMode, u32)>,
+    /// The world and dimension: another one begins the warm-up again.
+    scene: Option<u64>,
+    /// No frame counts before this.
+    counts_from: Option<std::time::Instant>,
+    /// The last frame was a world in play.
+    was_counting: bool,
+    frames: std::collections::VecDeque<PacedFrame>,
+    last_image: Option<std::time::Instant>,
+    started: Option<std::time::Instant>,
+    /// When this way began.
+    since: Option<std::time::Instant>,
+}
+
+impl CapPacing {
+    /// Whether it decides for `cap`: half the screen's `highest` rate (the timer then holds it
+    /// exactly, a frame every other refresh), from 60 up, with no frame generation (which presents
+    /// its own frames). Every other cap is paced as before.
+    pub fn applies(cap: i32, frame_generation: bool, highest: f64) -> bool {
+        !frame_generation
+            && (60..260).contains(&cap)
+            && (highest / f64::from(cap) - 2.0).abs() < 0.05
+    }
+
+    pub fn mode(&self) -> CapMode {
+        self.mode
+    }
+
+    /// The rate to ask the screen for.
+    pub fn rate(&self, cap: i32, frame_generation: bool, highest: f64) -> f64 {
+        if Self::applies(cap, frame_generation, highest) && self.mode == CapMode::Timer {
+            highest
+        } else {
+            display_rate_for(cap, frame_generation, highest)
+        }
+    }
+
+    /// The cap and pack (`""`: none) of this frame: another one takes up what it ended on before,
+    /// or the screen's way, and waits out a warm-up (a new pack's programs are being made).
+    pub fn context(&mut self, cap: i32, pack: &str, at: std::time::Instant) {
+        if self
+            .context
+            .as_ref()
+            .is_some_and(|(c, p)| *c == cap && p == pack)
+        {
+            return;
+        }
+        if let Some(old) = self.context.take() {
+            self.learned.insert(old, (self.mode, self.misses));
+        }
+        let key = (cap, pack.to_owned());
+        let (mode, misses) = self
+            .learned
+            .get(&key)
+            .copied()
+            .unwrap_or((CapMode::Screen, 0));
+        (self.mode, self.misses) = (mode, misses);
+        self.context = Some(key);
+        self.since = Some(at);
+        self.frames.clear();
+        self.counts_from = Some(at + CAP_WARMUP);
+    }
+
+    /// The frame starts: its wait is over.
+    pub fn started(&mut self, at: std::time::Instant) {
+        self.started = Some(at);
+    }
+
+    /// A frame was handed its image at `acquired`: `counting` when it is of a world in play (no
+    /// screen over it, not paused, the app in front), `scene` its world and dimension. The way to
+    /// pace from here when it changes.
+    pub fn frame(
+        &mut self,
+        acquired: std::time::Instant,
+        counting: bool,
+        scene: u64,
+    ) -> Option<CapMode> {
+        let before = self.mode;
+        let interval = self
+            .last_image
+            .replace(acquired)
+            .map(|at| acquired.saturating_duration_since(at));
+        let busy = self
+            .started
+            .map(|at| acquired.saturating_duration_since(at));
+        if self.scene != Some(scene) {
+            self.scene = Some(scene);
+            self.counts_from = Some(acquired + CAP_WARMUP);
+            self.frames.clear();
+        }
+        if !counting {
+            self.was_counting = false;
+            self.frames.clear();
+            return None;
+        }
+        if !self.was_counting {
+            self.was_counting = true;
+            let settled = acquired + CAP_SETTLE;
+            self.counts_from = Some(self.counts_from.map_or(settled, |from| from.max(settled)));
+        }
+        if self.counts_from.is_some_and(|from| acquired < from) {
+            return None;
+        }
+        let (Some(interval), Some(busy), Some((cap, _))) = (interval, busy, &self.context) else {
+            return None;
+        };
+        let refresh = std::time::Duration::from_secs_f64(1.0 / f64::from(*cap));
+        self.frames.push_back(PacedFrame {
+            at: acquired,
+            interval,
+            busy,
+        });
+        while self
+            .frames
+            .front()
+            .is_some_and(|f| acquired.saturating_duration_since(f.at) > CAP_WINDOW)
+        {
+            self.frames.pop_front();
+        }
+        let span = self
+            .frames
+            .front()
+            .map_or(std::time::Duration::ZERO, |f| {
+                acquired.saturating_duration_since(f.at)
+            });
+        if span < CAP_WINDOW.mul_f64(0.9) {
+            return None;
+        }
+        let counted = self.frames.len() as f64;
+        match self.mode {
+            CapMode::Screen => {
+                let late = refresh.mul_f64(1.5);
+                let missed = self.frames.iter().filter(|f| f.interval > late).count();
+                if missed as f64 >= CAP_MISS_SHARE * counted {
+                    self.misses = self.misses.saturating_add(1);
+                    self.turn(CapMode::Timer, acquired);
+                }
+            }
+            CapMode::Timer => {
+                let wait = retry_wait(self.misses);
+                let waited = self
+                    .since
+                    .is_none_or(|since| acquired.saturating_duration_since(since) >= wait);
+                let mut busy: Vec<std::time::Duration> =
+                    self.frames.iter().map(|f| f.busy).collect();
+                busy.sort_unstable();
+                let ninth = busy[(busy.len() * 9 / 10).min(busy.len() - 1)];
+                if waited && ninth <= refresh.mul_f64(CAP_LIGHT_SHARE) {
+                    self.turn(CapMode::Screen, acquired);
+                }
+            }
+        }
+        (self.mode != before).then_some(self.mode)
+    }
+
+    fn turn(&mut self, mode: CapMode, at: std::time::Instant) {
+        self.mode = mode;
+        self.since = Some(at);
+        self.frames.clear();
+        self.counts_from = Some(at + CAP_SETTLE);
+    }
+
+    /// What each cap and pack ended on, to keep between starts: a line each that is not the
+    /// screen's way with no miss, `cap<TAB>screen|timer<TAB>misses<TAB>pack`.
+    pub fn learned(&self) -> String {
+        let mut all = self.learned.clone();
+        if let Some(key) = &self.context {
+            all.insert(key.clone(), (self.mode, self.misses));
+        }
+        all.iter()
+            .filter(|(_, (mode, misses))| *mode == CapMode::Timer || *misses > 0)
+            .map(|((cap, pack), (mode, misses))| {
+                let mode = match mode {
+                    CapMode::Screen => "screen",
+                    CapMode::Timer => "timer",
+                };
+                format!("{cap}\t{mode}\t{misses}\t{pack}\n")
+            })
+            .collect()
+    }
+
+    /// Begins with what [`learned`](Self::learned) kept; a line it does not read is left out.
+    pub fn from_learned(text: &str) -> Self {
+        let mut pacing = Self::default();
+        for line in text.lines() {
+            let mut parts = line.trim_end_matches('\r').splitn(4, '\t');
+            let (Some(cap), Some(mode), Some(misses), Some(pack)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let mode = match mode {
+                "screen" => CapMode::Screen,
+                "timer" => CapMode::Timer,
+                _ => continue,
+            };
+            let (Ok(cap), Ok(misses)) = (cap.parse::<i32>(), misses.parse::<u32>()) else {
+                continue;
+            };
+            pacing
+                .learned
+                .insert((cap, pack.to_owned()), (mode, misses.min(32)));
+        }
+        pacing
+    }
+}
+
+/// The wait before the screen's way is tried again after `misses` misses.
+fn retry_wait(misses: u32) -> std::time::Duration {
+    let doublings = misses.saturating_sub(1).min(10);
+    CAP_RETRY_FIRST
+        .saturating_mul(1 << doublings)
+        .min(CAP_RETRY_MOST)
+}
+
+#[cfg(test)]
+mod cap_pacing {
+    use super::{CAP_RETRY_FIRST, CapMode, CapPacing, display_rate_for};
+    use std::time::{Duration, Instant};
+
+    /// A game at a cap of 60 on a 120 Hz screen, its frames handed their images.
+    struct Run {
+        pacing: CapPacing,
+        start: Instant,
+        ms: f64,
+        /// The world and dimension in play.
+        scene: u64,
+    }
+    impl Run {
+        fn new(pacing: CapPacing, pack: &str) -> Self {
+            let start = Instant::now();
+            let mut run = Self {
+                pacing,
+                start,
+                ms: 0.0,
+                scene: 1,
+            };
+            run.pacing.context(60, pack, start);
+            run
+        }
+        fn at(&self, ms: f64) -> Instant {
+            self.start + Duration::from_secs_f64(ms / 1000.0)
+        }
+        /// `seconds` of frames `intervals` ms apart in turn, each `busy` ms from its start to its
+        /// image, of a world in play or not: when the way changed (seconds from the start).
+        fn play(
+            &mut self,
+            seconds: f64,
+            intervals: &[f64],
+            busy: f64,
+            counting: bool,
+        ) -> Vec<(f64, CapMode)> {
+            let end = self.ms + seconds * 1000.0;
+            let mut turns = Vec::new();
+            let mut i = 0;
+            while self.ms < end {
+                self.ms += intervals[i % intervals.len()];
+                i += 1;
+                let started = self.at(self.ms - busy);
+                self.pacing.started(started);
+                if let Some(mode) = self.pacing.frame(self.at(self.ms), counting, self.scene) {
+                    turns.push((self.ms / 1000.0, mode));
+                }
+            }
+            turns
+        }
+    }
+    const FIT: [f64; 1] = [1000.0 / 60.0];
+    /// BSL on the owner's iPhone at the cap's rate: every other frame a refresh late, 40 a second.
+    const MISSING: [f64; 2] = [1000.0 / 60.0, 2000.0 / 60.0];
+
+    #[test]
+    fn it_decides_only_for_a_cap_of_half_the_screens_highest_rate() {
+        assert!(CapPacing::applies(60, false, 120.0));
+        assert!(CapPacing::applies(60, false, 120.000_3));
+        assert!(!CapPacing::applies(60, true, 120.0), "frame generation");
+        assert!(!CapPacing::applies(60, false, 60.0), "a screen of 60");
+        for cap in [30, 40, 50, 70, 80, 90, 120, 260, 0] {
+            assert!(!CapPacing::applies(cap, false, 120.0), "{cap}");
+        }
+        // Where it does not decide, the screen is asked for what it was before, whatever it learned.
+        let mut timer = CapPacing::from_learned("60\ttimer\t1\t\n");
+        timer.context(60, "", Instant::now());
+        assert_eq!(timer.mode(), CapMode::Timer);
+        assert_eq!(timer.rate(60, false, 120.0), 120.0);
+        for (cap, generated, highest) in [(60, true, 120.0), (80, false, 120.0), (30, false, 120.0)] {
+            assert_eq!(
+                timer.rate(cap, generated, highest),
+                display_rate_for(cap, generated, highest)
+            );
+        }
+    }
+
+    #[test]
+    fn frames_that_fit_keep_the_screen_at_the_caps_rate() {
+        let mut run = Run::new(CapPacing::default(), "");
+        assert_eq!(run.play(120.0, &FIT, 5.0, true), []);
+        assert_eq!(run.pacing.mode(), CapMode::Screen);
+        assert_eq!(run.pacing.rate(60, false, 120.0), 60.0);
+    }
+
+    #[test]
+    fn frames_that_miss_turn_to_the_timer_once_warmed_up_and_seen_for_a_while() {
+        let mut run = Run::new(CapPacing::default(), "BSL_v8.2.09.zip");
+        let turns = run.play(60.0, &MISSING, 15.0, true);
+        assert_eq!(turns.len(), 1, "{turns:?}");
+        let (when, mode) = turns[0];
+        assert_eq!(mode, CapMode::Timer);
+        // The warm-up (10 s), then most of the window (2.7 s).
+        assert!((12.6..13.2).contains(&when), "{when}");
+        assert_eq!(run.pacing.rate(60, false, 120.0), 120.0);
+        // Heavy frames at the timer's way: it stays.
+        assert_eq!(run.play(120.0, &FIT, 14.0, true), []);
+    }
+
+    #[test]
+    fn a_hitch_a_menu_or_a_new_world_is_no_miss() {
+        let mut run = Run::new(CapPacing::default(), "");
+        // One frame of 300 ms every two seconds (a chunk being made).
+        let mut hitches = vec![1000.0 / 60.0; 119];
+        hitches.push(300.0);
+        assert_eq!(run.play(60.0, &hitches, 5.0, true), []);
+        // Missing frames behind a screen or a pause count for nothing.
+        assert_eq!(run.play(30.0, &MISSING, 15.0, false), []);
+        // Back in play: a second to settle, then they count.
+        let turns = run.play(10.0, &MISSING, 15.0, true);
+        assert_eq!(turns.len(), 1, "{turns:?}");
+        assert!((93.5..94.5).contains(&turns[0].0), "{turns:?}");
+        // A new world or dimension waits out the warm-up again.
+        let mut fresh = Run::new(CapPacing::default(), "");
+        assert_eq!(fresh.play(20.0, &FIT, 5.0, true), []);
+        fresh.scene = 2;
+        let turns = fresh.play(20.0, &MISSING, 15.0, true);
+        assert_eq!(turns.len(), 1, "{turns:?}");
+        assert_eq!(turns[0].1, CapMode::Timer);
+        assert!(turns[0].0 >= 20.0 + 10.0 + 2.6, "{turns:?}");
+    }
+
+    #[test]
+    fn light_frames_try_the_screen_again_later_each_time_it_misses() {
+        let mut run = Run::new(CapPacing::default(), "");
+        let first = run.play(20.0, &MISSING, 15.0, true);
+        assert_eq!(first.len(), 1, "{first:?}");
+        let mut turned_at = first[0].0;
+        // Each time: light frames go back to the screen no sooner than the wait, which doubles
+        // with each miss; missing there turns to the timer again.
+        for miss in 1..=4u32 {
+            let wait = CAP_RETRY_FIRST.as_secs_f64() * f64::from(1u32 << (miss - 1));
+            let back = run.play(wait + 10.0, &FIT, 3.0, true);
+            assert_eq!(back.len(), 1, "miss {miss}: {back:?}");
+            assert_eq!(back[0].1, CapMode::Screen);
+            let after = back[0].0 - turned_at;
+            assert!(
+                (wait..wait + 0.2).contains(&after),
+                "miss {miss}: back {after} s after turning, the wait {wait} s"
+            );
+            let again = run.play(10.0, &MISSING, 15.0, true);
+            assert_eq!(again.len(), 1, "miss {miss}: {again:?}");
+            assert_eq!(again[0].1, CapMode::Timer);
+            turned_at = again[0].0;
+        }
+        // The wait has its most.
+        assert_eq!(super::retry_wait(40), super::CAP_RETRY_MOST);
+    }
+
+    #[test]
+    fn each_cap_and_pack_keeps_its_own_way_and_it_is_kept_between_starts() {
+        let mut run = Run::new(CapPacing::default(), "BSL_v8.2.09.zip");
+        run.play(20.0, &MISSING, 15.0, true);
+        assert_eq!(run.pacing.mode(), CapMode::Timer);
+        // No pack: the screen's way, its own.
+        let now = run.at(run.ms);
+        run.pacing.context(60, "", now);
+        assert_eq!(run.pacing.mode(), CapMode::Screen);
+        // BSL again: the timer's at once.
+        run.pacing.context(60, "BSL_v8.2.09.zip", now);
+        assert_eq!(run.pacing.mode(), CapMode::Timer);
+        // Kept, and read back at the next start: BSL begins on the timer's way.
+        let kept = run.pacing.learned();
+        assert_eq!(kept, "60\ttimer\t1\tBSL_v8.2.09.zip\n");
+        let mut next = CapPacing::from_learned(&format!("not a line\n7\tsoon\t1\tx\n{kept}"));
+        next.context(60, "BSL_v8.2.09.zip", Instant::now());
+        assert_eq!(next.mode(), CapMode::Timer);
+        assert_eq!(next.rate(60, false, 120.0), 120.0);
+        next.context(60, "", Instant::now());
+        assert_eq!(next.mode(), CapMode::Screen);
+        // A file written on Windows reads too.
+        let mut crlf = CapPacing::from_learned("60\ttimer\t2\tPack\r\n");
+        crlf.context(60, "Pack", Instant::now());
+        assert_eq!(crlf.mode(), CapMode::Timer);
+    }
+}
+
 #[cfg(test)]
 mod display_pacing {
     use super::display_paced_wait;
