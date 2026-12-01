@@ -1047,7 +1047,8 @@ impl Game<'_> {
                 "Horizon: a frame cap of {limit} is held {} now (the screen at {rate:.0} Hz)",
                 match mode {
                     horizon_client::window::CapMode::Screen => "by the screen: frames fit it",
-                    horizon_client::window::CapMode::Timer => "by a timer: frames missed the screen",
+                    horizon_client::window::CapMode::Timer =>
+                        "by a timer: frames missed the screen",
                 }
             );
             Self::prefer_display_rate(rate);

@@ -334,13 +334,11 @@ pub const CAP_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
 /// At the cap's rate, frames miss it once one in five takes more than one and a half refreshes:
 /// the screen showed it a refresh late. One hitch (a chunk being made) is not one in five.
 pub const CAP_MISS_SHARE: f64 = 0.2;
-/// At the timer's, frames are light enough for the screen's way again once nine in ten took no
-/// more than half the cap's time to get their image.
-pub const CAP_LIGHT_SHARE: f64 = 0.5;
-/// The first try of the screen's way again after it missed; each later miss doubles the wait, up
-/// to [`CAP_RETRY_MOST`].
-pub const CAP_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(15);
-pub const CAP_RETRY_MOST: std::time::Duration = std::time::Duration::from_secs(600);
+/// At the timer's, frames are light enough to try the screen's way again once nine in ten took no
+/// more than a quarter of the cap's time to get their image: so light that it does not miss.
+pub const CAP_LIGHT_SHARE: f64 = 0.25;
+/// And not before this long on the timer's way.
+pub const CAP_DWELL: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// A frame [`CapPacing`] counted.
 #[derive(Clone, Copy, Debug)]
@@ -363,21 +361,21 @@ struct PacedFrame {
 ///   as much and the chip keeps its speed: BSL held 60 at a cap of 60 (1.1.1), and 60 to 70 at a
 ///   cap of 120 (1.1.2).
 ///
-/// So a cap and pack begins with the screen's way, and turns to the timer's once its frames miss
-/// ([`CAP_MISS_SHARE`] of [`CAP_WINDOW`]); the timer's goes back to the screen's once frames are
-/// light ([`CAP_LIGHT_SHARE`]), and then no sooner than [`CAP_RETRY_FIRST`] after the last turn,
-/// twice as long for each later miss: a load on the border does not go back and forth. Only frames
-/// of a world in play count, and none for a while after it begins ([`CAP_WARMUP`],
-/// [`CAP_SETTLE`]). What each cap and pack ended on is kept between starts ([`CapPacing::learned`]),
-/// so BSL begins on the timer's way at once.
+/// A cap and pack begins with the screen's way and turns to the timer's once its frames miss
+/// ([`CAP_MISS_SHARE`] of [`CAP_WINDOW`]); only frames of a world in play count, and none for a
+/// while after it begins ([`CAP_WARMUP`], [`CAP_SETTLE`]). The timer's way tries the screen's again
+/// only once in a session, when frames are so light that it does not miss ([`CAP_LIGHT_SHARE`],
+/// after [`CAP_DWELL`]); if it misses all the same, the timer's way stays. So a way changes seldom
+/// and not back and forth. The caps and packs on the timer's way are kept between starts
+/// ([`CapPacing::learned`]): with BSL the game begins on it, and nothing changes in play.
 #[derive(Debug, Default)]
 pub struct CapPacing {
     mode: CapMode,
-    /// The screen's way missed this many times for this cap and pack.
+    /// The screen's way missed this many times for this cap and pack this session.
     misses: u32,
     /// The cap and pack (`""`: none) it is deciding for.
     context: Option<(i32, String)>,
-    /// What the other caps and packs ended on.
+    /// What the other caps and packs ended on this session (or begin on, from the last).
     learned: std::collections::BTreeMap<(i32, String), (CapMode, u32)>,
     /// The world and dimension: another one begins the warm-up again.
     scene: Option<u64>,
@@ -415,8 +413,8 @@ impl CapPacing {
         }
     }
 
-    /// The cap and pack (`""`: none) of this frame: another one takes up what it ended on before,
-    /// or the screen's way, and waits out a warm-up (a new pack's programs are being made).
+    /// The cap and pack (`""`: none) of this frame: another one takes up the way it ended on, or
+    /// the screen's, and waits out a warm-up (a new pack's programs are being made).
     pub fn context(&mut self, cap: i32, pack: &str, at: std::time::Instant) {
         if self
             .context
@@ -478,7 +476,10 @@ impl CapPacing {
             let settled = acquired + CAP_SETTLE;
             self.counts_from = Some(self.counts_from.map_or(settled, |from| from.max(settled)));
         }
-        if self.counts_from.is_some_and(|from| acquired < from) {
+        // Tried once this session and missed all the same: the timer's way stays.
+        if self.counts_from.is_some_and(|from| acquired < from)
+            || (self.mode == CapMode::Timer && self.misses >= 2)
+        {
             return None;
         }
         let (Some(interval), Some(busy), Some((cap, _))) = (interval, busy, &self.context) else {
@@ -497,35 +498,30 @@ impl CapPacing {
         {
             self.frames.pop_front();
         }
-        let span = self
-            .frames
-            .front()
-            .map_or(std::time::Duration::ZERO, |f| {
-                acquired.saturating_duration_since(f.at)
-            });
+        let span = self.frames.front().map_or(std::time::Duration::ZERO, |f| {
+            acquired.saturating_duration_since(f.at)
+        });
         if span < CAP_WINDOW.mul_f64(0.9) {
             return None;
         }
-        let counted = self.frames.len() as f64;
         match self.mode {
             CapMode::Screen => {
                 let late = refresh.mul_f64(1.5);
                 let missed = self.frames.iter().filter(|f| f.interval > late).count();
-                if missed as f64 >= CAP_MISS_SHARE * counted {
+                if missed as f64 >= CAP_MISS_SHARE * self.frames.len() as f64 {
                     self.misses = self.misses.saturating_add(1);
                     self.turn(CapMode::Timer, acquired);
                 }
             }
             CapMode::Timer => {
-                let wait = retry_wait(self.misses);
-                let waited = self
+                let dwelt = self
                     .since
-                    .is_none_or(|since| acquired.saturating_duration_since(since) >= wait);
+                    .is_none_or(|since| acquired.saturating_duration_since(since) >= CAP_DWELL);
                 let mut busy: Vec<std::time::Duration> =
                     self.frames.iter().map(|f| f.busy).collect();
                 busy.sort_unstable();
                 let ninth = busy[(busy.len() * 9 / 10).min(busy.len() - 1)];
-                if waited && ninth <= refresh.mul_f64(CAP_LIGHT_SHARE) {
+                if dwelt && ninth <= refresh.mul_f64(CAP_LIGHT_SHARE) {
                     self.turn(CapMode::Screen, acquired);
                 }
             }
@@ -540,62 +536,41 @@ impl CapPacing {
         self.counts_from = Some(at + CAP_SETTLE);
     }
 
-    /// What each cap and pack ended on, to keep between starts: a line each that is not the
-    /// screen's way with no miss, `cap<TAB>screen|timer<TAB>misses<TAB>pack`.
+    /// The caps and packs on the timer's way, to keep between starts: a line each,
+    /// `cap<TAB>pack`.
     pub fn learned(&self) -> String {
         let mut all = self.learned.clone();
         if let Some(key) = &self.context {
             all.insert(key.clone(), (self.mode, self.misses));
         }
         all.iter()
-            .filter(|(_, (mode, misses))| *mode == CapMode::Timer || *misses > 0)
-            .map(|((cap, pack), (mode, misses))| {
-                let mode = match mode {
-                    CapMode::Screen => "screen",
-                    CapMode::Timer => "timer",
-                };
-                format!("{cap}\t{mode}\t{misses}\t{pack}\n")
-            })
+            .filter(|(_, (mode, _))| *mode == CapMode::Timer)
+            .map(|((cap, pack), _)| format!("{cap}\t{pack}\n"))
             .collect()
     }
 
-    /// Begins with what [`learned`](Self::learned) kept; a line it does not read is left out.
+    /// Begins with what [`learned`](Self::learned) kept: each on the timer's way, with its one try
+    /// of the screen's for this session still to come. A line it does not read is left out.
     pub fn from_learned(text: &str) -> Self {
         let mut pacing = Self::default();
         for line in text.lines() {
-            let mut parts = line.trim_end_matches('\r').splitn(4, '\t');
-            let (Some(cap), Some(mode), Some(misses), Some(pack)) =
-                (parts.next(), parts.next(), parts.next(), parts.next())
-            else {
+            let Some((cap, pack)) = line.trim_end_matches('\r').split_once('\t') else {
                 continue;
             };
-            let mode = match mode {
-                "screen" => CapMode::Screen,
-                "timer" => CapMode::Timer,
-                _ => continue,
-            };
-            let (Ok(cap), Ok(misses)) = (cap.parse::<i32>(), misses.parse::<u32>()) else {
+            let Ok(cap) = cap.parse::<i32>() else {
                 continue;
             };
             pacing
                 .learned
-                .insert((cap, pack.to_owned()), (mode, misses.min(32)));
+                .insert((cap, pack.to_owned()), (CapMode::Timer, 1));
         }
         pacing
     }
 }
 
-/// The wait before the screen's way is tried again after `misses` misses.
-fn retry_wait(misses: u32) -> std::time::Duration {
-    let doublings = misses.saturating_sub(1).min(10);
-    CAP_RETRY_FIRST
-        .saturating_mul(1 << doublings)
-        .min(CAP_RETRY_MOST)
-}
-
 #[cfg(test)]
 mod cap_pacing {
-    use super::{CAP_RETRY_FIRST, CapMode, CapPacing, display_rate_for};
+    use super::{CapMode, CapPacing, display_rate_for};
     use std::time::{Duration, Instant};
 
     /// A game at a cap of 60 on a 120 Hz screen, its frames handed their images.
@@ -659,11 +634,12 @@ mod cap_pacing {
             assert!(!CapPacing::applies(cap, false, 120.0), "{cap}");
         }
         // Where it does not decide, the screen is asked for what it was before, whatever it learned.
-        let mut timer = CapPacing::from_learned("60\ttimer\t1\t\n");
+        let mut timer = CapPacing::from_learned("60\t\n");
         timer.context(60, "", Instant::now());
         assert_eq!(timer.mode(), CapMode::Timer);
         assert_eq!(timer.rate(60, false, 120.0), 120.0);
-        for (cap, generated, highest) in [(60, true, 120.0), (80, false, 120.0), (30, false, 120.0)] {
+        for (cap, generated, highest) in [(60, true, 120.0), (80, false, 120.0), (30, false, 120.0)]
+        {
             assert_eq!(
                 timer.rate(cap, generated, highest),
                 display_rate_for(cap, generated, highest)
@@ -689,8 +665,8 @@ mod cap_pacing {
         // The warm-up (10 s), then most of the window (2.7 s).
         assert!((12.6..13.2).contains(&when), "{when}");
         assert_eq!(run.pacing.rate(60, false, 120.0), 120.0);
-        // Heavy frames at the timer's way: it stays.
-        assert_eq!(run.play(120.0, &FIT, 14.0, true), []);
+        // Heavy frames at the timer's way: it stays, however long.
+        assert_eq!(run.play(600.0, &FIT, 14.0, true), []);
     }
 
     #[test]
@@ -717,30 +693,28 @@ mod cap_pacing {
     }
 
     #[test]
-    fn light_frames_try_the_screen_again_later_each_time_it_misses() {
+    fn the_screens_way_is_tried_again_once_for_very_light_frames_and_not_after_it_misses() {
         let mut run = Run::new(CapPacing::default(), "");
         let first = run.play(20.0, &MISSING, 15.0, true);
         assert_eq!(first.len(), 1, "{first:?}");
-        let mut turned_at = first[0].0;
-        // Each time: light frames go back to the screen no sooner than the wait, which doubles
-        // with each miss; missing there turns to the timer again.
-        for miss in 1..=4u32 {
-            let wait = CAP_RETRY_FIRST.as_secs_f64() * f64::from(1u32 << (miss - 1));
-            let back = run.play(wait + 10.0, &FIT, 3.0, true);
-            assert_eq!(back.len(), 1, "miss {miss}: {back:?}");
-            assert_eq!(back[0].1, CapMode::Screen);
-            let after = back[0].0 - turned_at;
-            assert!(
-                (wait..wait + 0.2).contains(&after),
-                "miss {miss}: back {after} s after turning, the wait {wait} s"
-            );
-            let again = run.play(10.0, &MISSING, 15.0, true);
-            assert_eq!(again.len(), 1, "miss {miss}: {again:?}");
-            assert_eq!(again[0].1, CapMode::Timer);
-            turned_at = again[0].0;
-        }
-        // The wait has its most.
-        assert_eq!(super::retry_wait(40), super::CAP_RETRY_MOST);
+        // Light frames, but not so light: the timer's way stays.
+        assert_eq!(run.play(60.0, &FIT, 6.0, true), []);
+        // Very light frames: the screen's way again, once they fill the window.
+        let back = run.play(30.0, &FIT, 3.0, true);
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert_eq!(back[0].1, CapMode::Screen);
+        assert!((82.6..84.0).contains(&back[0].0), "{back:?}");
+        // It misses all the same: the timer's way, and it stays for the session.
+        let again = run.play(10.0, &MISSING, 15.0, true);
+        assert_eq!(again.len(), 1, "{again:?}");
+        assert_eq!(again[0].1, CapMode::Timer);
+        assert_eq!(run.play(1200.0, &FIT, 1.0, true), []);
+        // Not too soon either: a timer's way just turned to waits out its dwell.
+        let mut soon = Run::new(CapPacing::default(), "");
+        let turned = soon.play(20.0, &MISSING, 15.0, true)[0].0;
+        let back = soon.play(30.0, &FIT, 1.0, true);
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert!(back[0].0 - turned >= 15.0, "{turned} {back:?}");
     }
 
     #[test]
@@ -757,17 +731,22 @@ mod cap_pacing {
         assert_eq!(run.pacing.mode(), CapMode::Timer);
         // Kept, and read back at the next start: BSL begins on the timer's way.
         let kept = run.pacing.learned();
-        assert_eq!(kept, "60\ttimer\t1\tBSL_v8.2.09.zip\n");
-        let mut next = CapPacing::from_learned(&format!("not a line\n7\tsoon\t1\tx\n{kept}"));
+        assert_eq!(kept, "60\tBSL_v8.2.09.zip\n");
+        let mut next = CapPacing::from_learned(&format!("not a line\nx\ty\n{kept}"));
         next.context(60, "BSL_v8.2.09.zip", Instant::now());
         assert_eq!(next.mode(), CapMode::Timer);
         assert_eq!(next.rate(60, false, 120.0), 120.0);
         next.context(60, "", Instant::now());
         assert_eq!(next.mode(), CapMode::Screen);
         // A file written on Windows reads too.
-        let mut crlf = CapPacing::from_learned("60\ttimer\t2\tPack\r\n");
+        let mut crlf = CapPacing::from_learned("60\tPack\r\n");
         crlf.context(60, "Pack", Instant::now());
         assert_eq!(crlf.mode(), CapMode::Timer);
+        // What begins on the timer's way still has its one try of the screen's this session.
+        let mut started = Run::new(CapPacing::from_learned("60\tPack\n"), "Pack");
+        let back = started.play(40.0, &FIT, 2.0, true);
+        assert_eq!(back.len(), 1, "{back:?}");
+        assert_eq!(back[0].1, CapMode::Screen);
     }
 }
 
