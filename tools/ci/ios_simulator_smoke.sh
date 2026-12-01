@@ -9,9 +9,9 @@
 # With CATALOG_MODS (`id@version,id@version`, the mods the app was built with:
 # tools/ios_native_sdk.py), the start must also say it read each mod's package from the bundle.
 #   tools/ci/ios_simulator_smoke.sh --boot
-# only starts that simulator and returns: ios.yml does so before the game builds, as a Simulator
-# just started took 2 to 12 minutes more to take the app (installing after its own first start),
-# and that wait came after the build. The check above is the same either way.
+# only starts that simulator and returns: ios.yml does so while the app is bundled, as a Simulator
+# just started took 2 to 12 minutes more to take the app (installing after its own first start).
+# The check above is the same either way.
 set -euo pipefail
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -21,7 +21,7 @@ print(phones[-1]["udid"] if phones else "")
 ')
 test -n "$device" || { echo '::error::no iPhone simulator on this machine'; exit 1; }
 if [ "${1:-}" = --boot ]; then
-  echo "Simulator: $device, started while the game builds"
+  echo "Simulator: $device, started while the app is bundled"
   # Not a failure here: the check boots it again and fails there if it cannot.
   xcrun simctl boot "$device" || echo "::warning::the Simulator did not start now; the check starts it"
   exit 0
