@@ -426,6 +426,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Started now, it has finished its own start by the time the game is built (it took 2 to 12
+      # minutes after the build before); the check at the end is the same.
+      - name: Start the iPhone Simulator while the game builds
+        run: bash tools/ci/ios_simulator_smoke.sh --boot
       - name: Install Rust and its iOS Simulator standard library
         run: |
           bash tools/ci/rustup_install.sh --profile minimal --target "$IOS_TARGET"
