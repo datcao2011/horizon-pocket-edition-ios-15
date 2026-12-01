@@ -407,6 +407,8 @@ fn stop_build(
         .stopping
         .insert(key.clone());
     let theirs = shared.clone();
+    // The key again for this thread, should it not start: the stop's own goes with it.
+    let unstarted = key.clone();
     let run = move || {
         let shared = theirs;
         let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -459,7 +461,7 @@ fn stop_build(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .stopping
-            .remove(&key);
+            .remove(&unstarted);
     }
 }
 
