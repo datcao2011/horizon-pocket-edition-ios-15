@@ -46,6 +46,11 @@ itself starts. An app built before it shows no Build button and says it has no b
   One that waits for a machine is told how many builds are ahead of it, and the app says so.
 - A build is kept 90 days. Asking for the same mods again within that time gives the same build
   at once, to anyone.
+- The player who started a build can stop it while nobody else waits for the same build
+  (`POST /v1/build/<key>/cancel`). The app asks until the answer is final: a build GitHub does
+  not list yet answers `again`, asking twice is safe, one GitHub has not stopped half a minute
+  after is stopped by force, one stopped is never started again, and the same mods asked for
+  again at once are a new build.
 - The service builds at a release's tag, so it works for apps of a published release (1.1.0 or
   newer), not for test builds made from a branch.
 - Limits: 6 new builds a day for one device, 300 a day for everyone, 24 mods in a build. They are

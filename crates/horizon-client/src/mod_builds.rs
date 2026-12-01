@@ -230,10 +230,76 @@ pub fn request(tag: &str, mods: &[String], device: &str) -> String {
     serde_json::json!({ "tag": tag, "mods": mods, "device": device }).to_string()
 }
 
+/// A build's key, as the service makes it (packaging/mod-builds-worker, `buildKey`): the first 12
+/// bytes of the SHA-256 of its release's tag and its mods (`id@version`, sorted), in hex. The app
+/// knows it before the service answers, so a build is stopped even while the request for it is
+/// on its way.
+pub fn build_key(tag: &str, mods: &[String]) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(format!("{tag}\n{}", mods.join(",")).as_bytes());
+    digest[..12].iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The body of the request to stop a build this device started (`/v1/build/<key>/cancel`): the
 /// service stops it only while no other player waits for the same build.
 pub fn stop_request(device: &str) -> String {
     serde_json::json!({ "device": device }).to_string()
+}
+
+/// What the service answers a request to stop a build (`/v1/build/<key>/cancel`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stop {
+    /// GitHub was asked to stop it, or it had ended without being made: either way it is over.
+    Stopped,
+    /// GitHub does not list it yet (a few seconds after it was asked for): asked again.
+    Again,
+    /// It goes on, and why: made already, or another player waits for the same build.
+    GoesOn(String),
+}
+
+/// The service's answer to a stop. None when it is not one (a refusal, a page of an error):
+/// asked again.
+pub fn read_stop(text: &str) -> Option<Stop> {
+    let answer: serde_json::Value = serde_json::from_str(text).ok()?;
+    Some(match answer["stopped"].as_bool()? {
+        true => Stop::Stopped,
+        false if answer["again"].as_bool() == Some(true) => Stop::Again,
+        false => Stop::GoesOn(answer["why"].as_str().unwrap_or_default().trim().to_owned()),
+    })
+}
+
+/// Seconds between two tries at stopping a build, from the tap on "Stop the build": soon at
+/// first (GitHub lists a build a few seconds after it is asked for, and takes a moment to stop
+/// one), then less often, for about nine minutes. A stop still not answered is asked again at
+/// the app's next start, for [`STOP_FOR`].
+pub const STOP_WAITS: [u64; 14] = [0, 3, 5, 5, 10, 10, 15, 20, 30, 30, 60, 60, 120, 180];
+
+/// How long after its tap a stop not yet answered is asked again at the app's start (seconds).
+pub const STOP_FOR: u64 = 60 * 60;
+
+/// What the Mods page says while a build is being stopped.
+pub const STOPPING: &str = "Stopping the build...";
+
+/// What it says when the service can't be reached to stop it.
+pub const STOP_UNREACHED: &str =
+    "The build service can't be reached to stop the build: the app asks again when it starts.";
+
+/// What it says when the build was made before it could be stopped.
+const ALREADY_MADE: &str =
+    "The build had already been made: there was nothing to stop. Tap Build to have it.";
+
+/// What it says when the build goes on for another player who waits for it too.
+const GOES_ON: &str = "You no longer wait for this build, but it goes on.";
+
+/// What the Mods page says once a stop has its answer, and whether it is a warning.
+pub fn stop_line(stop: &Stop) -> (String, bool) {
+    match stop {
+        Stop::Stopped => ("The build was stopped.".to_owned(), false),
+        Stop::Again => (STOPPING.to_owned(), false),
+        Stop::GoesOn(why) if why == "The build has ended." => (ALREADY_MADE.to_owned(), false),
+        Stop::GoesOn(why) if why.is_empty() => (GOES_ON.to_owned(), true),
+        Stop::GoesOn(why) => (format!("{GOES_ON} {why}"), true),
+    }
 }
 
 /// Where a build stands, as the service says it.
@@ -780,6 +846,41 @@ mod tests {
         }
     }
 
+    /// Every older mod the Catalog lists installs: its file passes the very check the Catalog
+    /// makes before it installs one (`check_file`: size, SHA-256, and that the file says of
+    /// itself what the index lists). In 1.1.2's tests the owner's iPhone refused every one ("its
+    /// pack format native-1/... isn't what the index lists"): the index said `older-format`.
+    /// The files this repository keeps always; with `HORIZON_OLDER_FILES` (a folder of the
+    /// others, as tools/older_files.py fetches them in ios-guard) every one.
+    #[test]
+    fn every_older_mod_file_passes_the_catalogs_install_check() {
+        use horizon_mod_package::index::{Index, Trust, check_file};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let index = Index::parse(&older_catalog()).unwrap();
+        let fetched = std::env::var_os("HORIZON_OLDER_FILES").map(std::path::PathBuf::from);
+        let mut checked = 0;
+        for p in &index.projects {
+            let v = &p.versions[0];
+            // `native-1/<horizon>/<mixins>`, two full revisions.
+            assert_eq!(v.api.len(), "native-1/".len() + 40 + 1 + 40, "{}: {}", p.id, v.api);
+            assert!(v.api.starts_with("native-1/"), "{}: {}", p.id, v.api);
+            let kept = root.join("packaging/ios/older-bundles").join(&v.file.name);
+            let path = if kept.is_file() {
+                kept
+            } else if let Some(dir) = &fetched {
+                dir.join(&v.file.name)
+            } else {
+                continue;
+            };
+            let trust = check_file(&index, p, v, &path)
+                .unwrap_or_else(|e| panic!("{}: {e}", p.id));
+            assert!(matches!(trust, Trust::Unsigned), "{}", p.id);
+            checked += 1;
+        }
+        let all = if fetched.is_some() { index.projects.len() } else { 13 };
+        assert!(checked >= all, "{checked} of {} checked", index.projects.len());
+    }
+
     /// A file this repository keeps for the catalog is the one its entry names: its size and
     /// SHA-256, and an older bundle of that mod in that version.
     #[test]
@@ -808,6 +909,52 @@ mod tests {
             packaged += 1;
         }
         assert!(packaged >= 12, "only {packaged} packaged mods");
+    }
+
+    /// The app's key for a build is the service's (worker.test.mjs's build of these mods).
+    #[test]
+    fn a_builds_key_is_the_services() {
+        let mods = ["appleskin@3.0.1".to_owned(), "waymap@1.2.0".to_owned()];
+        assert_eq!(
+            build_key("v1.1.0-shared-worlds-mods", &mods),
+            "ba70882d6f53e8e4d6c2b19a"
+        );
+    }
+
+    /// A stop's answer is read as the service gives it, and what the page says follows it: a
+    /// final answer ends the tries, anything else is asked again.
+    #[test]
+    fn a_stop_is_asked_until_its_answer_is_final() {
+        let stopped = serde_json::json!({ "stopped": true }).to_string();
+        assert_eq!(read_stop(&stopped), Some(Stop::Stopped));
+        let why = "The build is just starting.";
+        let early = serde_json::json!({ "stopped": false, "again": true, "why": why });
+        assert_eq!(read_stop(&early.to_string()), Some(Stop::Again));
+        let shared = "Another player is waiting for this build too.";
+        let goes = serde_json::json!({ "stopped": false, "why": shared });
+        assert_eq!(
+            read_stop(&goes.to_string()),
+            Some(Stop::GoesOn(shared.to_owned()))
+        );
+        // A refusal or no answer at all: asked again.
+        assert_eq!(read_stop(r#"{"error":"GitHub did not stop the build (500)."}"#), None);
+        assert_eq!(read_stop("<html>"), None);
+        // What the page says.
+        assert_eq!(
+            stop_line(&Stop::Stopped),
+            ("The build was stopped.".to_owned(), false)
+        );
+        let (line, warning) = stop_line(&Stop::GoesOn(shared.to_owned()));
+        assert!(line.ends_with(shared) && warning, "{line}");
+        let (made, warning) = stop_line(&Stop::GoesOn("The build has ended.".to_owned()));
+        assert!(made.contains("already been made") && !warning, "{made}");
+        assert_eq!(stop_line(&Stop::Again).0, STOPPING);
+        // Soon at first, then less often, for about nine minutes; then at the next starts.
+        assert_eq!(STOP_WAITS[0], 0);
+        assert!(STOP_WAITS.windows(2).all(|w| w[0] <= w[1]));
+        let total: u64 = STOP_WAITS.iter().sum();
+        assert!((480..=720).contains(&total), "{total}");
+        assert!(STOP_FOR >= total);
     }
 
     /// The release's own list reads, and names only mods the service takes.

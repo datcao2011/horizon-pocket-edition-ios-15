@@ -17,7 +17,7 @@
 //! Mods page. One that ended while the app was closed is caught up with at the next start.
 use super::Game;
 use horizon_client::hud::HudBatch;
-use horizon_client::mod_builds::{self, Pending, State, mods_label};
+use horizon_client::mod_builds::{self, Pending, State, Stop, mods_label};
 use horizon_client::mod_list::{NOT_BUILT, NativeGame, NativeGameAct, NativePage, NativePart};
 use horizon_client::{options_ui::Page, text::Text, toasts::SystemToast, ui};
 use horizon_mod_package::index::native::Any;
@@ -34,6 +34,9 @@ const REPO: &str = match option_env!("HORIZON_IOS_REPO") {
 };
 /// The build being followed, in the private folder: it survives a restart of the app.
 const PENDING_FILE: &str = "mod-build.json";
+/// The stops asked for and not answered yet (each build's key and when it was asked), in the
+/// private folder: the app's next start asks again ([`stop_build`]).
+const STOP_FILE: &str = "mod-build-stops.json";
 /// The number this device counts its builds by (`mod_builds::device`).
 const DEVICE_FILE: &str = "mod-builds-device";
 /// What the program was built with, beside it: the edition's own mods (tools/ios_native_mods.py
@@ -75,6 +78,8 @@ struct Shared {
     nudge: bool,
     /// Bumped on every change, so the page is redrawn once per change.
     changes: u64,
+    /// The builds being stopped now, by key ([`stop_build`]).
+    stopping: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -315,21 +320,148 @@ fn this_device() -> String {
     mod_builds::device(&horizon_client::logging::private_home().join(DEVICE_FILE))
 }
 
-/// Asks the service to stop the build `key`, on a thread of its own and without waiting for the
-/// answer: the service stops it only if this device started it and no other player waits for
-/// the same build (packaging/mod-builds-worker, `cancel`). Either way the app stops following.
-fn stop_build(service: &'static str, key: String, device: String) {
-    let ask = move || {
-        let url = format!("{service}/v1/build/{key}/cancel");
-        let _ = ureq::post(&url)
-            .timeout(Duration::from_secs(30))
-            .set("User-Agent", "HorizonPE")
-            .set("Content-Type", "application/json")
-            .send_string(&mod_builds::stop_request(&device));
+fn stops_path() -> std::path::PathBuf {
+    horizon_client::logging::private_home().join(STOP_FILE)
+}
+
+/// The stops [`STOP_FILE`] keeps, each build's key and when it was asked: those asked within
+/// [`mod_builds::STOP_FOR`].
+fn load_stops() -> Vec<(String, u64)> {
+    let Ok(text) = std::fs::read_to_string(stops_path()) else {
+        return Vec::new();
     };
-    let _ = std::thread::Builder::new()
+    let list: Value = serde_json::from_str(&text).unwrap_or_default();
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|stop| Some((stop["key"].as_str()?.to_owned(), stop["since"].as_u64()?)))
+        .filter(|(_, since)| now().saturating_sub(*since) < mod_builds::STOP_FOR)
+        .collect()
+}
+
+fn save_stops(stops: &[(String, u64)]) {
+    let path = stops_path();
+    if stops.is_empty() {
+        let _ = std::fs::remove_file(path);
+        return;
+    }
+    let list: Vec<Value> = stops
+        .iter()
+        .map(|(key, since)| serde_json::json!({ "key": key, "since": since }))
+        .collect();
+    let partial = path.with_extension("partial");
+    if std::fs::write(&partial, Value::Array(list).to_string()).is_ok() {
+        let _ = std::fs::rename(partial, path);
+    }
+}
+
+/// Keeps the stop of `key` (asked at `since`) in [`STOP_FILE`], or (None) takes it out. One stop
+/// at a time: two stops' threads read and write the same file.
+fn keep_stop(key: &str, since: Option<u64>) {
+    static FILE: Mutex<()> = Mutex::new(());
+    let _one = FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut stops = load_stops();
+    stops.retain(|(kept, _)| kept != key);
+    if let Some(since) = since {
+        stops.push((key.to_owned(), since));
+    }
+    save_stops(&stops);
+}
+
+/// The service's answer to stopping `key`: None when there is none to read (it can't be
+/// reached, it refused, GitHub did not answer it), which is asked again.
+fn ask_stop(service: &str, key: &str, device: &str) -> Option<Stop> {
+    let url = format!("{service}/v1/build/{key}/cancel");
+    let response = ureq::post(&url)
+        .timeout(Duration::from_secs(30))
+        .set("User-Agent", "HorizonPE")
+        .set("Content-Type", "application/json")
+        .send_string(&mod_builds::stop_request(device))
+        .ok()?;
+    mod_builds::read_stop(&response.into_string().ok()?)
+}
+
+/// Stops the build `key` (the player asked at `since`), on a thread of its own, until it is
+/// stopped: the service stops it only if this device started it and no other player waits for
+/// the same build (packaging/mod-builds-worker, `cancel`), and the app stops following it either
+/// way.
+///
+/// Horizon PE: a stop is never lost. The service is asked until its answer is final
+/// ([`mod_builds::STOP_WAITS`]): a build GitHub does not list yet, a service that can't be reached
+/// or GitHub not answering are asked again. A build said stopped is looked at until GitHub has
+/// stopped it, the service asked again meanwhile (it then stops it by force). The Mods page says
+/// how it ended. One not answered in all that time is kept in [`STOP_FILE`] and asked again at
+/// the app's next starts. It gives way to the same build asked for again meanwhile, which is not
+/// stopped.
+fn stop_build(
+    shared: Arc<Mutex<Shared>>,
+    service: &'static str,
+    key: String,
+    since: u64,
+    device: String,
+) {
+    keep_stop(&key, Some(since));
+    shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .stopping
+        .insert(key.clone());
+    let theirs = shared.clone();
+    let run = move || {
+        let shared = theirs;
+        let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
+        // The same mods asked for again: that build is the player's now.
+        let wanted = || {
+            lock().pending.as_ref().and_then(|p| p.key.as_deref()) == Some(key.as_str())
+        };
+        // Ends this stop: the page says `line`, and the stop is forgotten unless `kept`.
+        let end = |line: Option<(String, bool)>, kept: bool| {
+            if !kept {
+                keep_stop(&key, None);
+            }
+            let mut s = lock();
+            s.stopping.remove(&key);
+            if let Some(line) = line {
+                s.message = Some(line);
+                s.changes += 1;
+            }
+        };
+        let stopped = mod_builds::stop_line(&Stop::Stopped);
+        let made = mod_builds::stop_line(&Stop::GoesOn("The build has ended.".to_owned()));
+        for wait in mod_builds::STOP_WAITS {
+            std::thread::sleep(Duration::from_secs(wait));
+            if wanted() {
+                return end(None, false);
+            }
+            match ask_stop(service, &key, &device) {
+                Some(Stop::Stopped) => {
+                    // GitHub takes a moment to stop a build: looked at until it has.
+                    match ask(service, &format!("/v1/build/{key}"), None) {
+                        Ok((_, State::Queued { .. } | State::Building { .. })) | Err(_) => {}
+                        Ok((_, State::Ready { .. })) => return end(Some(made), false),
+                        Ok(_) => return end(Some(stopped), false),
+                    }
+                }
+                Some(goes_on @ Stop::GoesOn(_)) => {
+                    return end(Some(mod_builds::stop_line(&goes_on)), false);
+                }
+                Some(Stop::Again) | None => {}
+            }
+        }
+        let unreached = (mod_builds::STOP_UNREACHED.to_owned(), true);
+        end(Some(unreached), true);
+    };
+    if std::thread::Builder::new()
         .name("mod build stop".into())
-        .spawn(ask);
+        .spawn(run)
+        .is_err()
+    {
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stopping
+            .remove(&key);
+    }
 }
 
 /// Whether a refusal is the service's last word (a request it will refuse again), not a
@@ -851,6 +983,8 @@ impl Game<'_> {
             .map(std::path::PathBuf::from)
             .filter(|path| path.is_file());
         let mut message = None;
+        // A build under way the player stopped: stopped once the page says so.
+        let mut stop = None;
         match act {
             NativeGameAct::Compile => message = self.start_build(),
             NativeGameAct::PlayWithout => {
@@ -861,11 +995,12 @@ impl Game<'_> {
                 state.changes += 1;
                 if forget {
                     // One still being made is stopped as well, if nobody else waits for it.
-                    let stop = state
-                        .pending
-                        .as_ref()
-                        .filter(|p| p.under_way())
-                        .and_then(|p| p.key.clone());
+                    // Its key the app's own while the service has not answered yet.
+                    let stopped = state.pending.as_ref().filter(|p| p.under_way()).map(|p| {
+                        p.key
+                            .clone()
+                            .unwrap_or_else(|| mod_builds::build_key(&p.tag, &p.mods))
+                    });
                     state.pending = None;
                     state.progress.clear();
                     // The thread that follows it ends now, so another build can be asked for at
@@ -874,8 +1009,9 @@ impl Game<'_> {
                     save_pending(None);
                     forget_builds();
                     drop(state);
-                    if let (Some(key), Some(service)) = (stop, mod_builds::service()) {
-                        stop_build(service, key, this_device());
+                    if let (Some(key), Some(service)) = (stopped, mod_builds::service()) {
+                        message = Some((mod_builds::STOPPING.to_owned(), false));
+                        stop = Some((service, key));
                     }
                 } else {
                     save_pending(state.pending.as_ref());
@@ -911,6 +1047,10 @@ impl Game<'_> {
             let mut state = shared(&self.native_builds);
             state.message = message;
             state.changes += 1;
+        }
+        if let Some((service, key)) = stop {
+            let shared = self.native_builds.shared.clone();
+            stop_build(shared, service, key, now(), this_device());
         }
         self.refresh_native_game();
     }
@@ -1058,11 +1198,21 @@ impl Game<'_> {
             // A build that waits to be installed says so again at each start. One under way is
             // followed again just below, as any that nothing follows.
             let waiting = pending.as_ref().is_some_and(Pending::waiting);
-            let mut state = shared(&self.native_builds);
-            state.pending = pending;
-            state.following = false;
-            state.announce = waiting.then(ready_toast);
-            state.changes += 1;
+            {
+                let mut state = shared(&self.native_builds);
+                state.pending = pending;
+                state.following = false;
+                state.announce = waiting.then(ready_toast);
+                state.changes += 1;
+            }
+            // Stops not answered when the app last ran are asked again, once the build it
+            // follows is known (the same mods asked for again since are not stopped).
+            if let Some(service) = mod_builds::service() {
+                for (key, since) in load_stops() {
+                    let shared = self.native_builds.shared.clone();
+                    stop_build(shared, service, key, since, this_device());
+                }
+            }
         }
         // The app was away: a build under way is looked at now. And one that nothing follows
         // (the app just started, or its thread ended some way it should not have) is followed.

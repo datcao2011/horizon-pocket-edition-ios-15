@@ -17,6 +17,12 @@ Takes the mods packaging/ios/older-mods.json lists, in its versions:
     its summary, licence and author from its source repository on GitHub (the API, or FILE: a
     saved answer, written with --save-github-meta).
 
+Each entry's `api` is the one the mod's own file says (`native-1/<horizon>/<mixins>`, its
+horizon-native.json's revisions): the Catalog installs a file only when what it says of itself is
+what the index lists (horizon-mod-package `check_file`). A kept mod's is read from its folder;
+another's from registry/older.json, where it was written from its author's file, checked by its
+SHA-256 (a mod without one is refused).
+
 Each mod's page in the Catalog says what it does, how it is used on a phone and what to know, in
 plain words: its `description`, from packaging/ios/registry/older-descriptions.json (written from
 each author's own README). A mod without one is refused: its page would say only its summary.
@@ -80,6 +86,11 @@ def pack(mod):
     return out.getvalue()
 
 
+def native_api(manifest):
+    """The `api` a native mod's horizon-native.json makes it (horizon-mod-package `Manifest::api`)."""
+    return f"native-1/{manifest['horizon']}/{manifest['mixins']}"
+
+
 def github(source, saved):
     """(summary, licence, authors) of the repository `source` names."""
     if source in saved:
@@ -118,6 +129,10 @@ def main():
             if mod not in IN_REPO:
                 raise SystemExit(f'older_catalog: native-mods/{mod} has no entry in IN_REPO')
             name, summary, authors, licence, source = IN_REPO[mod]
+            manifest = json.loads((Path('native-mods') / mod / 'horizon-native.json').read_text(encoding='utf-8'))
+            if manifest['id'] != mod or manifest['version'] != version or manifest['game'] != GAME:
+                raise SystemExit(f'older_catalog: native-mods/{mod} is not {mod} {version} for {GAME}')
+            api = native_api(manifest)
             data = pack(mod)
             file_name = f'{mod}-{version}.hnmod'
             (BUNDLES / file_name).write_bytes(data)
@@ -132,6 +147,9 @@ def main():
             if not entry:
                 raise SystemExit(f'older_catalog: registry/older.json has no {mod} {version}')
             name, source, file = project['name'], project['source'], entry['file']
+            api = entry.get('api', '')
+            if not api.startswith('native-1/') or entry.get('game') != GAME:
+                raise SystemExit(f'older_catalog: registry/older.json gives {mod} {version} no native api for {GAME}')
             summary, licence, authors = github(source, saved) if source.startswith('https://github.com/') \
                 else ('', 'See its source', [])
         projects.append({
@@ -140,7 +158,7 @@ def main():
             'summary': summary.lstrip('\\ ').strip() or name,
             'description': described[mod].strip(),
             'authors': authors, 'license': licence, 'source': source,
-            'versions': [{'version': version, 'api': 'older-format', 'game': GAME, 'file': file}],
+            'versions': [{'version': version, 'api': api, 'game': GAME, 'file': file}],
         })
     # A file of a mod no longer listed, or of another version, stays: an app of an earlier
     # release downloads it from the branch it was built from (mod_builds::older_catalog), so

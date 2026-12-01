@@ -53,6 +53,10 @@ const BRANCH = /^[A-Za-z0-9._-]{1,100}$/;
 // Which workflow a build was started with is remembered this long (seconds): its run is then
 // looked for in that workflow alone.
 const STARTED_BY_TTL = 24 * 60 * 60;
+// A build stopped by its player that GitHub has not finished stopping this long after is stopped
+// by force (milliseconds): GitHub's own stop takes a moment, its forced one never waits.
+const FORCE_AFTER_MS = 30 * 1000;
+
 // Who started a build, whether anyone else asked for it meanwhile, and that it was stopped, are
 // remembered this long (seconds): `o:<key>`, `s:<key>`, `c:<key>`. A build is a few minutes'
 // work, an hour with a line.
@@ -336,6 +340,12 @@ export async function state(api, kv, key, plan = async () => null) {
     return { key, state: "ready", size: file.size_in_bytes, expires: file.expires_at };
   }
   const latest = await run(api, kv, key, plan);
+  // Asked for a moment ago (`k:<key>`, when): a run made well before is an earlier build's (one
+  // its player stopped, one that failed an hour ago), and the new one is not listed yet.
+  const asked = kv ? Number(await kv.get(`k:${key}`)) : 0;
+  if (latest && asked > 1 && Date.parse(latest.created_at) < asked - 30_000) {
+    return { key, state: "queued" };
+  }
   if (latest && latest.status !== "completed") {
     const since = latest.run_started_at ?? latest.created_at;
     if (latest.status === "in_progress") return { key, state: "building", since };
@@ -434,7 +444,16 @@ async function start(request, env, s, api, fetcher, now) {
   const key = await buildKey(tag, read.mods);
   const kv = env.LIMITS;
   const plan = () => builder(s.repo, fetcher, now);
-  const known = await state(api, kv, key, plan);
+  let known = await state(api, kv, key, plan);
+  // One its player stopped, which GitHub is still stopping, is not joined: a new one is started,
+  // and found instead (newer).
+  if (kv && (known.state === "queued" || known.state === "building")) {
+    const stopped = await kv.get(`c:${key}`);
+    if (stopped && stopped !== "0") {
+      const latest = await run(api, kv, key, plan);
+      if (latest && String(latest.id) === stopped) known = { key, state: "none" };
+    }
+  }
   if (known.state === "ready" || known.state === "queued" || known.state === "building") {
     // Under way, and asked for by someone other than who started it: it is theirs too now, and
     // the one who started it can no longer stop it.
@@ -479,7 +498,7 @@ async function start(request, env, s, api, fetcher, now) {
   }
   if (!asked.ok) return refuse(502, `GitHub did not start the build (${asked.status}).`);
   await Promise.all([
-    kv.put(`k:${key}`, "1", { expirationTtl: STARTED_TTL }),
+    kv.put(`k:${key}`, String(now), { expirationTtl: STARTED_TTL }),
     kv.put(`w:${key}`, by, { expirationTtl: STARTED_BY_TTL }),
     // Who started it, and nobody else yet: that device alone may stop it (`cancel`).
     kv.put(`o:${key}`, device, { expirationTtl: ASKED_BY_TTL }),
@@ -494,7 +513,13 @@ async function start(request, env, s, api, fetcher, now) {
 /// it, and only while no other device has asked for it. Whatever else is the case, the answer
 /// says the build goes on (`stopped: false`) and nothing is touched: the app stops following
 /// it either way.
-async function cancel(request, env, api, key, plan) {
+///
+/// Horizon PE: the app asks until the answer is final, so asking again is safe, and a stop is
+/// never lost: a build GitHub does not list yet (it lists a run a few seconds after it is asked
+/// to) answers `again`; one asked to stop before is said stopped, and stopped by force once
+/// GitHub has taken [`FORCE_AFTER_MS`] over it; one that ended without being made (no machine
+/// took it) is never started again (`c:<key>`).
+async function cancel(request, env, api, key, plan, now) {
   let body;
   try {
     body = await request.json();
@@ -509,17 +534,50 @@ async function cancel(request, env, api, key, plan) {
   const goesOn = (why) => json({ key, stopped: false, why });
   if (!kv) return goesOn("The build service keeps no record of who asked.");
   const [owner, shared] = await Promise.all([kv.get(`o:${key}`), kv.get(`s:${key}`)]);
+  // Nobody asked for it, as far as this service knows: the request for it may be on its way (a
+  // stop tapped as the build was asked for). Asked again for a minute; after that nothing was
+  // started, and there is nothing to stop.
+  if (owner === null) {
+    const first = Number(await kv.get(`x:${key}`)) || 0;
+    if (!first) await kv.put(`x:${key}`, String(now), { expirationTtl: STARTED_TTL });
+    if (!first || now - first < 60_000) {
+      return json({ key, stopped: false, again: true, why: "The build is just starting." });
+    }
+    return json({ key, stopped: true });
+  }
   if (owner !== device) return goesOn("Another player asked for this build first.");
   if (shared === "1") return goesOn("Another player is waiting for this build too.");
   const latest = await run(api, kv, key, plan);
-  if (!latest) return goesOn("The build has not started yet.");
-  if (latest.status === "completed") return goesOn("The build has ended.");
+  if (!latest) return json({ key, stopped: false, again: true, why: "The build is just starting." });
+  const stopped = () => json({ key, stopped: true });
+  const before = (await kv.get(`c:${key}`)) === String(latest.id);
+  const remember = () =>
+    Promise.all([
+      kv.put(`c:${key}`, String(latest.id), { expirationTtl: ASKED_BY_TTL }),
+      kv.put(`f:${key}`, String(now), { expirationTtl: ASKED_BY_TTL }),
+    ]);
+  if (latest.status === "completed") {
+    // Made: its file is there for whoever asks. Anything else is over, and stays so.
+    if (latest.conclusion === "success") return goesOn("The build has ended.");
+    if (!before) await remember();
+    return stopped();
+  }
+  if (before) {
+    const since = Number(await kv.get(`f:${key}`)) || 0;
+    if (now - since < FORCE_AFTER_MS) return stopped();
+    const forced = await api(`/actions/runs/${latest.id}/force-cancel`, { method: "POST" });
+    // 409: it ended this moment, stopped.
+    if (!forced.ok && forced.status !== 409) {
+      return refuse(502, `GitHub did not stop the build (${forced.status}).`);
+    }
+    return stopped();
+  }
   const asked = await api(`/actions/runs/${latest.id}/cancel`, { method: "POST" });
-  // 409: it ended this moment.
+  // 409: it ended this moment (made: its file is there).
   if (asked.status === 409) return goesOn("The build has ended.");
   if (!asked.ok) return refuse(502, `GitHub did not stop the build (${asked.status}).`);
-  await kv.put(`c:${key}`, String(latest.id), { expirationTtl: ASKED_BY_TTL });
-  return json({ key, stopped: true });
+  await remember();
+  return stopped();
 }
 
 async function file(api, key) {
@@ -555,7 +613,7 @@ export async function handle(request, env, fetcher = fetch, now = Date.now()) {
     const plan = () => builder(s.repo, fetcher, now);
     if (parts.length === 4 && parts[3] === "cancel") {
       if (request.method !== "POST") return refuse(405, "A build is stopped with POST.");
-      return await cancel(request, env, api, parts[2], plan);
+      return await cancel(request, env, api, parts[2], plan, now);
     }
     if (request.method !== "GET") return refuse(405, "A build is read with GET.");
     if (parts.length === 3) {

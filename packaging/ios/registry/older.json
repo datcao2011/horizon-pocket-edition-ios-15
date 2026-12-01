@@ -36,7 +36,8 @@
       "url": "https://github.com/MrCloudy2/horizon-atlas/releases/download/v0.2.0/atlas-0.2.0.hnmod",
       "size": 82049,
       "sha256": "07c3651728523e349858ef7f575b6336508a8e616a99aef2ef19e9723d1694c3"
-     }
+     },
+     "api": "native-1/f319701e8c9ab657ff562250b3ba07b2d654e3bc/e8cd0aa38cffef49cb2e088ef716baa107148c02"
     }
    ]
   },
@@ -55,7 +56,8 @@
       "url": "https://github.com/GNW-Software/ayynoxs-map-pack/releases/download/v0.4.2/ayynoxs_map_pack-0.4.2.hnmod",
       "size": 39338,
       "sha256": "d5cef20531720a594969b7b7acfd20d2d32d644d7b0ae230dd68a46f98172371"
-     }
+     },
+     "api": "native-1/6475f62f3c834b7489e1816bf47f47ea5eb2b879/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -150,7 +152,8 @@
       "url": "https://github.com/SU4G3/classic-zoom/releases/download/v2.0.0/classic_zoom-2.0.0.hnmod",
       "size": 3992,
       "sha256": "a8bdeba615ed31b9bd10280fcf8ba04a31935bc65fff429fc0e83d1c8090dac9"
-     }
+     },
+     "api": "native-1/6f8c7a0e5d531d3834c4d0be4659a1db8e7e5c2a/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -245,7 +248,8 @@
       "url": "https://github.com/denizsahin7744/distant-horizons-for-horizon-client/releases/download/v0.1.0/distant_horizons-0.1.0.hnmod",
       "size": 44199,
       "sha256": "c53a2501f14efb624839329aac6999ddf8c64a399d41bec42a0c878902feea81"
-     }
+     },
+     "api": "native-1/d009ebd140476b5bdc958c00f56a75e82abec691/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -283,7 +287,8 @@
       "url": "https://github.com/soufied/ElytraTrails-Horizon/releases/download/v0.1.2/elytratrails-0.1.2.hnmod",
       "size": 13570,
       "sha256": "ad6758f1ff0fa1b50750764bf2eb1f78ea94af8ecc84d75a7cc6ec5dcffb31a6"
-     }
+     },
+     "api": "native-1/02c8607ee8ebd216f2f535c1eb7b62b572830df2/cb1ad23022392d88f006cf94cbf6552a73f5df12"
     }
    ]
   },
@@ -302,7 +307,8 @@
       "url": "https://github.com/Lutziano888/horizon-freecam/releases/download/v1.2.0/fair_freecam-1.2.0.hnmod",
       "size": 12794,
       "sha256": "4fdd0b3067a00d23fe30ee4d594293ef0705325bb5e6e5b292f90c1e8b8a5f8a"
-     }
+     },
+     "api": "native-1/aa27eca326db26e999d4e59d7899576016764b1e/4342a0bfbe71d4d14185528d64e496d6022f16a1"
     }
    ]
   },
@@ -378,7 +384,8 @@
       "url": "https://github.com/CayMac97/fullbright/releases/download/v1.0.0/fullbright_horizon-1.0.0.hnmod",
       "size": 7690,
       "sha256": "db6175eec1711dbc5ab2a2edc40eee9cbc4080ec1d706a3cef688e54ba9cb017"
-     }
+     },
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de"
     }
    ]
   },
@@ -397,7 +404,8 @@
       "url": "https://github.com/Nirokx/horizon-fullbright-nofog/releases/download/v1.0.0/fullbright_nofog-1.0.0.hnmod",
       "size": 7369,
       "sha256": "07a13abd8af2405343241f8985db7595a03bfb8ced2f1dfab8a105848eb1b7d7"
-     }
+     },
+     "api": "native-1/c9d474dd9116e84c243f8992d75c11314df56f06/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -416,7 +424,8 @@
       "url": "https://github.com/AltMugen/horizon-held-item-info/releases/download/v0.1.0/held_item_info-0.1.0.hnmod",
       "size": 4527,
       "sha256": "37a11d98f0afabe37f8ffa9982dc710ad2985817db6b5e094d807c24d30a6a6a"
-     }
+     },
+     "api": "native-1/3db53df3bde39da07aabddec9a5fa850204fd32a/07dab17387480ac03829584d9d1ee9912c9bb515"
     }
    ]
   },
@@ -454,7 +463,8 @@
       "url": "https://github.com/CayMac97/inventory-profiles/releases/download/v1.0.0/inventory_profiles-1.0.0.hnmod",
       "size": 9886,
       "sha256": "1e5d1c75d05230172820b5bc016d7d3ac792adf473de7dbfb84394d8b795a633"
-     }
+     },
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de"
     }
    ]
   },
@@ -473,7 +483,8 @@
       "url": "https://github.com/AltMugen/horizon-invisible-frames/releases/download/v0.1.1/invisible_frames-0.1.1.hnmod",
       "size": 6062,
       "sha256": "76128b48ce5c826007379c85634b934ae6bad51c134fbaead7c46b36fecd9274"
-     }
+     },
+     "api": "native-1/3db53df3bde39da07aabddec9a5fa850204fd32a/07dab17387480ac03829584d9d1ee9912c9bb515"
     }
    ]
   },
@@ -492,7 +503,8 @@
       "url": "https://github.com/enderliker/horizon-jei/releases/download/v0.2.1/jei-0.2.1.hnmod",
       "size": 31495,
       "sha256": "d0a840069ff9fb877021829584df72441928a9283feb27df30d244837bc7f2af"
-     }
+     },
+     "api": "native-1/6560641ba51a452f6bc2407baa4eb1b3be517ca8/e8cd0aa38cffef49cb2e088ef716baa107148c02"
     }
    ]
   },
@@ -511,7 +523,8 @@
       "url": "https://github.com/Vakarux12/KillC/releases/download/horizon-5.1.0/killc-5.1.0.hnmod",
       "size": 4530,
       "sha256": "6c44d0a5e93aef42f2a33df8286980d9957a04526ff2c1884dfe7aa83f837086"
-     }
+     },
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -530,7 +543,8 @@
       "url": "https://github.com/CayMac97/light-overlay/releases/download/v1.0.0/light_overlay-1.0.0.hnmod",
       "size": 8691,
       "sha256": "b4aeb56b13d9c73df267a1dc7b1f588f4db39bfd55f7beaef97a014fffb5b076"
-     }
+     },
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de"
     }
    ]
   },
@@ -568,7 +582,8 @@
       "url": "https://github.com/d3grando/lookat/releases/download/v0.2.1/lookat-0.2.1.hnmod",
       "size": 20421,
       "sha256": "6c15726116825b5955984223d0e1bccd5d18375005af243a061b2ba2b9139f33"
-     }
+     },
+     "api": "native-1/142388e1c136e622652ec7505af15d8ad195e041/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -644,7 +659,8 @@
       "url": "https://github.com/maliferen/horizon-rarity-borders/releases/download/v0.1.1/rarity_borders-0.1.1.hnmod",
       "size": 10278,
       "sha256": "664de3d6ac432c375ab52c26d1dc2ab0b0f2ebe1f1b94a681375ae9e44158089"
-     }
+     },
+     "api": "native-1/2ebf00a0281c592f79191e76fce0e7d522c6f425/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -663,7 +679,8 @@
       "url": "https://github.com/tariksabanuz/ResourcifyHorizon/releases/download/v1.3/resourcify-0.1.2.hnmod",
       "size": 29309,
       "sha256": "3afe8dd3d2ada0cfd1932e1675283f68ee202152c26281aac1e8787b3707aad9"
-     }
+     },
+     "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/d9c83d7096b7ea5b83678da2efdfd6161f74997e"
     }
    ]
   },
@@ -682,7 +699,8 @@
       "url": "https://github.com/maliferen/horizon-rider-hud/releases/download/v0.1.0/rider_hud-0.1.0.hnmod",
       "size": 7378,
       "sha256": "2f8121390f87672ff023ad1933503248d19b3092b2f5a27debc8612a7f520b10"
-     }
+     },
+     "api": "native-1/2ebf00a0281c592f79191e76fce0e7d522c6f425/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -701,7 +719,8 @@
       "url": "https://github.com/Vakarux12/RMotd/releases/download/horizon-1.0.0/rmotd-1.0.0.hnmod",
       "size": 4692,
       "sha256": "68d43b760e95178a67bc1c7d54fbde004eee4bb764d9891d83bd4e4fa4bd8ce5"
-     }
+     },
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -777,7 +796,8 @@
       "url": "https://github.com/Vakarux12/Stuck/releases/download/horizon-1.0.0/stuck-1.0.0.hnmod",
       "size": 6134,
       "sha256": "8e6292d9c89f660e72f01e54be4103b5273017955c7bd8034dd5ae8ec2e98630"
-     }
+     },
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },
@@ -834,7 +854,8 @@
       "url": "https://github.com/levzzz5154/horizon-veinminer/releases/download/v0.3.2/veinminer-0.3.2.hnmod",
       "size": 10313,
       "sha256": "31a4249da1b35972ae8b34201373c86352f4adc2f5cb3e015749d1fbfecf00a0"
-     }
+     },
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/4342a0bfbe71d4d14185528d64e496d6022f16a1"
     }
    ]
   },
@@ -853,7 +874,8 @@
       "url": "https://github.com/hhhhsffd/viahorizon/releases/download/v0.8.8-dev/viahorizon-0.8.8-dev.hnmod",
       "size": 887441,
       "sha256": "ee28b2131a066870acdd853dcf31096bc556cb574a9599f00cd296c1d563a2ba"
-     }
+     },
+     "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/5a64af938ec86b00d53d16a408aabc0038fb3e57"
     }
    ]
   },
@@ -929,7 +951,8 @@
       "url": "https://github.com/Nirokx/horizon-waypoints/releases/download/v1.1.0/waypoints-1.1.0.hnmod",
       "size": 21418,
       "sha256": "8ff61c453204ac26cdbe24588ccaa5660af3ffbc815fb4ad0ef4d7d7e6b1bae9"
-     }
+     },
+     "api": "native-1/c9d474dd9116e84c243f8992d75c11314df56f06/0d6b103c70633d8fd9443d8d0acd3aadaacedb06"
     }
    ]
   },

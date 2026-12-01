@@ -15,7 +15,7 @@
    "versions": [
     {
      "version": "0.1.3",
-     "api": "older-format",
+     "api": "native-1/02c8607ee8ebd216f2f535c1eb7b62b572830df2/cb1ad23022392d88f006cf94cbf6552a73f5df12",
      "game": "26.3",
      "file": {
       "name": "appleskin-0.1.3.hnmod",
@@ -40,7 +40,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de",
      "game": "26.3",
      "file": {
       "name": "armor_status-1.0.0.hnmod",
@@ -65,7 +65,7 @@
    "versions": [
     {
      "version": "0.2.0",
-     "api": "older-format",
+     "api": "native-1/f319701e8c9ab657ff562250b3ba07b2d654e3bc/e8cd0aa38cffef49cb2e088ef716baa107148c02",
      "game": "26.3",
      "file": {
       "name": "atlas-0.2.0.hnmod",
@@ -90,7 +90,7 @@
    "versions": [
     {
      "version": "0.4.2",
-     "api": "older-format",
+     "api": "native-1/6475f62f3c834b7489e1816bf47f47ea5eb2b879/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "ayynoxs_map_pack-0.4.2.hnmod",
@@ -115,7 +115,7 @@
    "versions": [
     {
      "version": "2.0.0",
-     "api": "older-format",
+     "api": "native-1/6f8c7a0e5d531d3834c4d0be4659a1db8e7e5c2a/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "classic_zoom-2.0.0.hnmod",
@@ -140,7 +140,7 @@
    "versions": [
     {
      "version": "2.0.0",
-     "api": "older-format",
+     "api": "native-1/4baa571566e39bfd6594988d3bb2bc85440c30e7/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "coords_hud-2.0.0.hnmod",
@@ -165,7 +165,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/d009ebd140476b5bdc958c00f56a75e82abec691/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "distant_horizons-0.1.0.hnmod",
@@ -190,7 +190,7 @@
    "versions": [
     {
      "version": "1.0.3",
-     "api": "older-format",
+     "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/5a64af938ec86b00d53d16a408aabc0038fb3e57",
      "game": "26.3",
      "file": {
       "name": "dynamiclights-1.0.3.hnmod",
@@ -215,7 +215,7 @@
    "versions": [
     {
      "version": "0.1.2",
-     "api": "older-format",
+     "api": "native-1/02c8607ee8ebd216f2f535c1eb7b62b572830df2/cb1ad23022392d88f006cf94cbf6552a73f5df12",
      "game": "26.3",
      "file": {
       "name": "elytratrails-0.1.2.hnmod",
@@ -240,7 +240,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/142388e1c136e622652ec7505af15d8ad195e041/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "enchantmenthints-0.1.0.hnmod",
@@ -265,7 +265,7 @@
    "versions": [
     {
      "version": "1.2.0",
-     "api": "older-format",
+     "api": "native-1/aa27eca326db26e999d4e59d7899576016764b1e/4342a0bfbe71d4d14185528d64e496d6022f16a1",
      "game": "26.3",
      "file": {
       "name": "fair_freecam-1.2.0.hnmod",
@@ -290,7 +290,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de",
      "game": "26.3",
      "file": {
       "name": "fullbright_horizon-1.0.0.hnmod",
@@ -315,7 +315,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/c9d474dd9116e84c243f8992d75c11314df56f06/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "fullbright_nofog-1.0.0.hnmod",
@@ -340,7 +340,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/3db53df3bde39da07aabddec9a5fa850204fd32a/07dab17387480ac03829584d9d1ee9912c9bb515",
      "game": "26.3",
      "file": {
       "name": "held_item_info-0.1.0.hnmod",
@@ -365,7 +365,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de",
      "game": "26.3",
      "file": {
       "name": "inventory_profiles-1.0.0.hnmod",
@@ -390,7 +390,7 @@
    "versions": [
     {
      "version": "0.1.1",
-     "api": "older-format",
+     "api": "native-1/3db53df3bde39da07aabddec9a5fa850204fd32a/07dab17387480ac03829584d9d1ee9912c9bb515",
      "game": "26.3",
      "file": {
       "name": "invisible_frames-0.1.1.hnmod",
@@ -416,7 +416,7 @@
    "versions": [
     {
      "version": "26.3.8",
-     "api": "older-format",
+     "api": "native-1/6560641ba51a452f6bc2407baa4eb1b3be517ca8/5a64af938ec86b00d53d16a408aabc0038fb3e57",
      "game": "26.3",
      "file": {
       "name": "jade-26.3.8.hnmod",
@@ -441,7 +441,7 @@
    "versions": [
     {
      "version": "0.2.1",
-     "api": "older-format",
+     "api": "native-1/6560641ba51a452f6bc2407baa4eb1b3be517ca8/e8cd0aa38cffef49cb2e088ef716baa107148c02",
      "game": "26.3",
      "file": {
       "name": "jei-0.2.1.hnmod",
@@ -466,7 +466,7 @@
    "versions": [
     {
      "version": "5.1.0",
-     "api": "older-format",
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "killc-5.1.0.hnmod",
@@ -491,7 +491,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de",
      "game": "26.3",
      "file": {
       "name": "light_overlay-1.0.0.hnmod",
@@ -516,7 +516,7 @@
    "versions": [
     {
      "version": "0.2.1",
-     "api": "older-format",
+     "api": "native-1/142388e1c136e622652ec7505af15d8ad195e041/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "lookat-0.2.1.hnmod",
@@ -541,7 +541,7 @@
    "versions": [
     {
      "version": "0.1.1",
-     "api": "older-format",
+     "api": "native-1/2ebf00a0281c592f79191e76fce0e7d522c6f425/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "rarity_borders-0.1.1.hnmod",
@@ -566,7 +566,7 @@
    "versions": [
     {
      "version": "0.1.2",
-     "api": "older-format",
+     "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/d9c83d7096b7ea5b83678da2efdfd6161f74997e",
      "game": "26.3",
      "file": {
       "name": "resourcify-0.1.2.hnmod",
@@ -591,7 +591,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/2ebf00a0281c592f79191e76fce0e7d522c6f425/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "rider_hud-0.1.0.hnmod",
@@ -616,7 +616,7 @@
    "versions": [
     {
      "version": "0.1.1",
-     "api": "older-format",
+     "api": "native-1/4aa6854a886183440256f4f4a4a9d1ed853227a1/a2af5c0dd4117d51ecd70066ba7a00b4a2c10dab",
      "game": "26.3",
      "file": {
       "name": "rightharvest-0.1.1.hnmod",
@@ -641,7 +641,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "rmotd-1.0.0.hnmod",
@@ -666,7 +666,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/5e391eb67392941734df7ddd648728c4ed5302f6/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "shulker_peek-0.1.0.hnmod",
@@ -691,7 +691,7 @@
    "versions": [
     {
      "version": "0.1.0",
-     "api": "older-format",
+     "api": "native-1/142388e1c136e622652ec7505af15d8ad195e041/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "smartf3-0.1.0.hnmod",
@@ -716,7 +716,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/ba6344a59cb9e755b730dcf02285fc0d33b97d3c/3f99a5c60dfa311cc365524c44ae2fd799bfa1de",
      "game": "26.3",
      "file": {
       "name": "status_effect_hud-1.0.0.hnmod",
@@ -741,7 +741,7 @@
    "versions": [
     {
      "version": "1.0.0",
-     "api": "older-format",
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "stuck-1.0.0.hnmod",
@@ -766,7 +766,7 @@
    "versions": [
     {
      "version": "0.3.0",
-     "api": "older-format",
+     "api": "native-1/142388e1c136e622652ec7505af15d8ad195e041/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "treefall-0.3.0.hnmod",
@@ -791,7 +791,7 @@
    "versions": [
     {
      "version": "0.3.2",
-     "api": "older-format",
+     "api": "native-1/d91cab68ded29bd2b004f7050c468fb98c41a00b/4342a0bfbe71d4d14185528d64e496d6022f16a1",
      "game": "26.3",
      "file": {
       "name": "veinminer-0.3.2.hnmod",
@@ -816,7 +816,7 @@
    "versions": [
     {
      "version": "0.8.8-dev",
-     "api": "older-format",
+     "api": "native-1/fdc87aecdbd116bf1e08adcd062fcbaea8c2e2ca/5a64af938ec86b00d53d16a408aabc0038fb3e57",
      "game": "26.3",
      "file": {
       "name": "viahorizon-0.8.8-dev.hnmod",
@@ -841,7 +841,7 @@
    "versions": [
     {
      "version": "0.2.1",
-     "api": "older-format",
+     "api": "native-1/6475f62f3c834b7489e1816bf47f47ea5eb2b879/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "waymap-0.2.1.hnmod",
@@ -866,7 +866,7 @@
    "versions": [
     {
      "version": "1.1.0",
-     "api": "older-format",
+     "api": "native-1/c9d474dd9116e84c243f8992d75c11314df56f06/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "waypoints-1.1.0.hnmod",
@@ -891,7 +891,7 @@
    "versions": [
     {
      "version": "2.0.0",
-     "api": "older-format",
+     "api": "native-1/6f8c7a0e5d531d3834c4d0be4659a1db8e7e5c2a/0d6b103c70633d8fd9443d8d0acd3aadaacedb06",
      "game": "26.3",
      "file": {
       "name": "zoom-2.0.0.hnmod",

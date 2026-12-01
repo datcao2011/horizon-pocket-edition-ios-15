@@ -104,6 +104,10 @@ function github({
       assert.equal(init.method, "POST");
       return new Response(null, { status: rerun });
     }
+    if (/\/runs\/\d+\/force-cancel$/.test(pathname)) {
+      assert.equal(init.method, "POST");
+      return new Response(null, { status: stop });
+    }
     if (/\/runs\/\d+\/cancel$/.test(pathname)) {
       assert.equal(init.method, "POST");
       return new Response(null, { status: stop });
@@ -196,7 +200,7 @@ test("a new build is started once, at the release's own tag", async () => {
   // Counted for the device and for the day, and remembered for the moment GitHub takes to list it.
   assert.equal(e.LIMITS.map.get(`d:2026-11-24:${DEVICE}`), "1");
   assert.equal(e.LIMITS.map.get("g:2026-11-24"), "1");
-  assert.equal(e.LIMITS.map.get(`k:${key}`), "1");
+  assert.equal(e.LIMITS.map.get(`k:${key}`), String(NOW));
   // Asked again a moment later (GitHub lists no run yet): the same build, not a second one.
   const again = await handle(asking(["waymap@1.2.0", "appleskin@3.0.1"]), e, fetcher, NOW + 5000);
   assert.deepEqual(await again.json(), { key, state: "queued" });
@@ -789,7 +793,8 @@ test("the player who started a build can stop it, while nobody else waits for it
     id: 30,
     display_title: `mod-build ${key}`,
     status: "queued",
-    created_at: "2026-11-24T11:50:00Z",
+    // Made as it was asked for (GitHub makes a run when it is asked to).
+    created_at: "2026-11-24T12:00:01Z",
   };
   const stops = (g) => g.asked.filter((a) => a.pathname.endsWith("/cancel"));
   // Asked for by this device: the builder is started, and who started it is remembered.
@@ -837,7 +842,7 @@ test("the player who started a build can stop it, while nobody else waits for it
   await handle(asking(MODS), one, shared.fetcher, NOW);
   assert.equal((await (await handle(stopping(), one, shared.fetcher, NOW)).json()).stopped, true);
 
-  // A build that has ended, or that nobody here started, is left alone; so is a wrong method.
+  // A build that has been made, or that nobody here started, is left alone; so is a wrong method.
   const done = { ...waiting, status: "completed", conclusion: "success" };
   const over = github({ builder: { ref: "main", tags: [TAG] }, builderRuns: [done] });
   const late = env();
@@ -846,6 +851,129 @@ test("the player who started a build can stop it, while nobody else waits for it
   assert.equal((await (await handle(stopping(), env(), line.fetcher, NOW)).json()).stopped, false);
   assert.equal((await handle(get(`/v1/build/${key}/cancel`), e, line.fetcher, NOW)).status, 405);
   assert.equal(stops(over).length, 0);
+});
+
+test("a stop is never lost: too early, asked twice, slow to take, or a build no machine took", async () => {
+  const key = await buildKey(TAG, MODS);
+  const stopping = () =>
+    new Request(`https://builds.example/v1/build/${key}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ device: DEVICE }),
+    });
+  const builder = { ref: "main", tags: [TAG] };
+  const waiting = {
+    id: 31,
+    display_title: `mod-build ${key}`,
+    status: "queued",
+    created_at: "2026-11-24T12:00:01Z",
+  };
+  const paths = (g) => posts(g.asked).map((a) => a.pathname.split("/").slice(-2).join("/"));
+  // Tapped as the build was asked for, before the request reached the service: asked again,
+  // and once a minute has gone with no request, nothing was started.
+  const unknown = env();
+  const none = github({ builder, builderRuns: [] });
+  for (const at of [NOW, NOW + 30_000]) {
+    const early = await (await handle(stopping(), unknown, none.fetcher, at)).json();
+    assert.deepEqual([early.stopped, early.again], [false, true]);
+  }
+  const nothing = await handle(stopping(), unknown, none.fetcher, NOW + 61_000);
+  assert.deepEqual(await nothing.json(), { key, stopped: true });
+  assert.equal(posts(none.asked).length, 0);
+  const e = env();
+  const begun = github({ builder, builderRuns: [] });
+  assert.equal((await handle(asking(MODS), e, begun.fetcher, NOW)).status, 202);
+  // Asked to stop before GitHub lists the run: nothing is stopped yet, and the app asks again.
+  const early = await handle(stopping(), e, begun.fetcher, NOW + 1000);
+  assert.deepEqual(await early.json(), {
+    key,
+    stopped: false,
+    again: true,
+    why: "The build is just starting.",
+  });
+  // Listed now: GitHub is asked to stop it.
+  const line = github({ builder, builderRuns: [waiting] });
+  const first = await handle(stopping(), e, line.fetcher, NOW + 3000);
+  assert.deepEqual(await first.json(), { key, stopped: true });
+  assert.deepEqual(paths(line).slice(-1), ["31/cancel"]);
+  // Asked again while GitHub is stopping it: stopped, and GitHub is not asked twice.
+  const twice = await handle(stopping(), e, line.fetcher, NOW + 10_000);
+  assert.deepEqual(await twice.json(), { key, stopped: true });
+  assert.equal(paths(line).filter((p) => p.endsWith("cancel")).length, 1);
+  // Still going half a minute on: stopped by force.
+  const slow = await handle(stopping(), e, line.fetcher, NOW + 40_000);
+  assert.deepEqual(await slow.json(), { key, stopped: true });
+  assert.deepEqual(paths(line).slice(-1), ["31/force-cancel"]);
+  // Over, stopped: said stopped however often it is asked, and the build is as never asked for.
+  const ended = { ...waiting, status: "completed", conclusion: "cancelled" };
+  const after = github({ builder, builderRuns: [ended] });
+  assert.deepEqual(await (await handle(stopping(), e, after.fetcher, NOW + 60_000)).json(), {
+    key,
+    stopped: true,
+  });
+  assert.equal(posts(after.asked).length, 0);
+  const gone = await handle(get(`/v1/build/${key}`), e, after.fetcher, NOW + 61_000);
+  assert.deepEqual(await gone.json(), { key, state: "none" });
+
+  // One no machine took (GitHub gave it up), stopped by its player: never started again.
+  const two = env();
+  await handle(asking(MODS), two, begun.fetcher, NOW);
+  const untaken = { ...waiting, id: 32, status: "completed", conclusion: "failure" };
+  const lost = github({
+    builder,
+    builderRuns: [untaken],
+    jobs: { 32: [{ conclusion: "cancelled", steps: [] }] },
+  });
+  assert.deepEqual(await (await handle(stopping(), two, lost.fetcher, NOW + 5000)).json(), {
+    key,
+    stopped: true,
+  });
+  const left = await handle(get(`/v1/build/${key}`), two, lost.fetcher, NOW + 6000);
+  assert.deepEqual(await left.json(), { key, state: "none" });
+  assert.equal(paths(lost).filter((p) => p.includes("rerun")).length, 0);
+});
+
+test("a build stopped and asked for again at once is a new build, not the one being stopped", async () => {
+  const key = await buildKey(TAG, MODS);
+  const stopping = () =>
+    new Request(`https://builds.example/v1/build/${key}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ device: DEVICE }),
+    });
+  const builder = { ref: "main", tags: [TAG] };
+  const old = {
+    id: 40,
+    display_title: `mod-build ${key}`,
+    status: "in_progress",
+    created_at: "2026-11-24T11:50:00Z",
+  };
+  const e = env();
+  await handle(asking(MODS), e, github({ builder, builderRuns: [] }).fetcher, NOW - 600_000);
+  const line = github({ builder, builderRuns: [old] });
+  assert.deepEqual(await (await handle(stopping(), e, line.fetcher, NOW)).json(), {
+    key,
+    stopped: true,
+  });
+  // Asked for again while GitHub is still stopping it: a new build is started, not joined.
+  const again = await handle(asking(MODS), e, line.fetcher, NOW + 2000);
+  assert.equal(again.status, 202);
+  assert.deepEqual(await again.json(), { key, state: "queued" });
+  assert.equal(posts(line.asked).filter((a) => a.pathname.endsWith("/dispatches")).length, 1);
+  // The stopped run ends before GitHub lists the new one: the build waits, it has not failed.
+  const ended = { ...old, status: "completed", conclusion: "cancelled" };
+  const between = github({ builder, builderRuns: [ended] });
+  const waiting = await handle(get(`/v1/build/${key}`), e, between.fetcher, NOW + 4000);
+  assert.deepEqual(await waiting.json(), { key, state: "queued" });
+  // Listed: the new one is the build.
+  const fresh = { ...old, id: 41, status: "queued", created_at: "2026-11-24T12:00:03Z" };
+  const listed = github({ builder, builderRuns: [fresh, ended] });
+  const now = await handle(get(`/v1/build/${key}`), e, listed.fetcher, NOW + 6000);
+  assert.equal((await now.json()).state, "queued");
+  // And it can be stopped in its turn.
+  assert.deepEqual(await (await handle(stopping(), e, listed.fetcher, NOW + 8000)).json(), {
+    key,
+    stopped: true,
+  });
+  assert.ok(posts(listed.asked).at(-1).pathname.endsWith("/runs/41/cancel"));
 });
 
 test("a build GitHub had no machine for is started again in the builder too", async () => {
