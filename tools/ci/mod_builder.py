@@ -41,6 +41,7 @@ compiled game compiles again exactly what a build from nothing would have compil
     --self-test
 """
 
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -52,8 +53,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -338,6 +342,96 @@ def again(tries: int, own: str, command: list[str], wait=time.sleep, errors=None
     return 1, b""
 
 
+# A kept game is fetched in parts at once, each this big, this many at a time. One stream from
+# GitHub's file store came at about 14 MB/s: 81 s of a player's 3.5-minute build for 1.1 GB.
+PART = 32 << 20
+AT_ONCE = 8
+AGENT = "horizon-pe-mod-builder"
+
+
+class _Where(urllib.request.HTTPRedirectHandler):
+    """A redirect is not followed: the address it names is what is asked for."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def file_address(repo: str, artifact_id: int) -> str:
+    """Where GitHub keeps an artifact's zip: a signed address that needs no token and lasts about
+    a minute."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/actions/artifacts/{artifact_id}/zip",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                 "User-Agent": AGENT})
+    try:
+        urllib.request.build_opener(_Where).open(request, timeout=60)
+    except urllib.error.HTTPError as answer:
+        if answer.code in (301, 302, 303, 307, 308) and answer.headers.get("Location"):
+            return answer.headers["Location"]
+        raise
+    raise RuntimeError("GitHub named no address for the file")
+
+
+def parts(size: int, part: int = PART) -> list[tuple[int, int]]:
+    """The byte ranges, first and last, a file of `size` bytes is fetched in."""
+    return [(first, min(first + part, size) - 1) for first in range(0, size, part)]
+
+
+def fetch_in_parts(repo: str, artifact_id: int, out: Path) -> int:
+    """An artifact's zip into `out`, [`AT_ONCE`] parts at a time; its size. A part that does not
+    come is asked for again, at a new address once the first has gone stale."""
+    lock = threading.Lock()
+    address = [file_address(repo, artifact_id)]
+
+    def ask(span: tuple[int, int]) -> tuple[bytes, str]:
+        with lock:
+            url = address[0]
+        request = urllib.request.Request(url, headers={"Range": f"bytes={span[0]}-{span[1]}", "User-Agent": AGENT})
+        with urllib.request.urlopen(request, timeout=300) as response:
+            if response.status != 206:
+                raise RuntimeError(f"answered {response.status}, not a part")
+            return response.read(), response.headers.get("Content-Range", "")
+
+    first, said = ask((0, 0))
+    size = int(said.rsplit("/", 1)[-1])
+    with open(out, "wb") as file:
+        file.truncate(size)
+
+    def get(span: tuple[int, int]) -> None:
+        for attempt in range(1, TRIES + 1):
+            with lock:
+                url = address[0]
+            try:
+                data, _ = ask(span)
+                if len(data) != span[1] - span[0] + 1:
+                    raise RuntimeError(f"{len(data)} bytes of {span[1] - span[0] + 1}")
+                with open(out, "r+b") as file:
+                    file.seek(span[0])
+                    file.write(data)
+                return
+            except Exception:
+                if attempt == TRIES:
+                    raise
+                with lock:
+                    if address[0] == url:
+                        address[0] = file_address(repo, artifact_id)
+                time.sleep(attempt)
+
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        list(pool.map(get, parts(size)))
+    return size
+
+
+def whole(packed: Path) -> bool:
+    """Whether a fetched zip reads, every file's CRC-32 matching."""
+    try:
+        with zipfile.ZipFile(packed) as z:
+            return z.testzip() is None
+    except Exception:
+        return False
+
+
 def take(name: str, dest: Path, workflow: str, events: list[str]) -> int:
     """Fetches the kept game `name` into `dest`. Whatever goes wrong, there is none: the caller
     compiles the game."""
@@ -356,16 +450,26 @@ def take(name: str, dest: Path, workflow: str, events: list[str]) -> int:
                 shutil.rmtree(dest)
             dest.mkdir(parents=True)
             packed = dest.parent / f"{dest.name}.zip"
+            came = False
+            started = time.monotonic()
+            try:
+                size = fetch_in_parts(repo, artifact["id"], packed)
+                came = whole(packed)
+                print(f"mod_builder: {name} came in parts, {size >> 20} MiB in {time.monotonic() - started:.0f} s"
+                      + ("" if came else ", and does not read: once more in one stream"))
+            except Exception as error:
+                print(f"mod_builder: {name} did not come in parts ({error}): in one stream")
             for attempt in range(1, TRIES + 1):
+                if came:
+                    break
                 with open(packed, "wb") as file:
                     fetched = subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{artifact['id']}/zip"],
                                              stdout=file, timeout=1800)
-                if fetched.returncode == 0:
-                    break
-                if attempt < TRIES:
+                came = fetched.returncode == 0
+                if not came and attempt < TRIES:
                     print(f"mod_builder: {name} of run {run} did not come (try {attempt} of {TRIES})")
                     time.sleep(attempt * PAUSE)
-            if fetched.returncode != 0:
+            if not came:
                 print(f"mod_builder: {name} of run {run} could not be fetched")
                 packed.unlink(missing_ok=True)
                 continue
@@ -847,6 +951,22 @@ def self_test() -> None:
     read = read_log(text)
     assert read["compiled"] == ["hmod-zoom", "horizon-ios-game"] and read["fresh"] == 1, read
     assert read["dirty"] == ["horizon-ios-game (/w/crates/horizon-ios-game): the file `x` has changed"], read
+
+    # A kept game's parts: every byte once, in order, none past the end.
+    assert parts(0) == [] and parts(1) == [(0, 0)]
+    assert parts(10, 4) == [(0, 3), (4, 7), (8, 9)] and parts(8, 4) == [(0, 3), (4, 7)]
+    spans = parts(1134567890)
+    assert spans[0][0] == 0 and spans[-1][1] == 1134567889
+    assert all(b[0] == a[1] + 1 for a, b in zip(spans, spans[1:]))
+    # A zip that reads is whole; one cut short is not.
+    with tempfile.TemporaryDirectory() as zips:
+        good = Path(zips) / "good.zip"
+        with zipfile.ZipFile(good, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("target.tar.zst", os.urandom(4096))
+        assert whole(good)
+        cut = Path(zips) / "cut.zip"
+        cut.write_bytes(good.read_bytes()[:3000])
+        assert not whole(cut)
 
     # The workflow the builder repeats is the one it was read against.
     root = Path(__file__).resolve().parents[2]
