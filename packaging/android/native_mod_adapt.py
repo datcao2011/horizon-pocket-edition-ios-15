@@ -942,6 +942,38 @@ def game_queues(text, path):
     return text
 
 
+# Horizon PE: ViaHorizon's reader of a pre-1.19.3 packet's boolean (release_codec.rs) refuses any
+# byte but 0 and 1. The Java game reads any byte but 0 as true (Netty's `readBoolean`), and a 1.8
+# server such as Hypixel sends others: the connection was lost at the first one ("Release
+# clientbound 47 to 107 packet UPDATE_MOB_EFFECT (0x1d): Invalid legacy boolean", the owner's
+# iPhone joining Hypixel on 1.8.9). Every legacy packet's boolean goes through it.
+STRICT_BOOLEAN = re.compile(
+    r"pub fn boolean\(r: &mut Reader<'_>\) -> Result<bool> \{\s*"
+    r"match r\.u8\(\)\? \{\s*0 => Ok\(false\),\s*1 => Ok\(true\),\s*"
+    r'_ => Err\(Error::new\("Invalid legacy boolean"\)\),\s*\}\s*\}'
+)
+
+
+def legacy_booleans(text, path):
+    """ViaHorizon's legacy boolean read as the Java game reads one (STRICT_BOOLEAN)."""
+    if "Invalid legacy boolean" not in text:
+        return text
+    nl = "\r\n" if "\r\n" in text else "\n"
+    java = nl.join((
+        "pub fn boolean(r: &mut Reader<'_>) -> Result<bool> {",
+        "    // Horizon PE: as the Java game reads one, any byte but 0 being true.",
+        "    Ok(r.u8()? != 0)",
+        "}",
+    ))
+    new, done = STRICT_BOOLEAN.subn(lambda _: java, text)
+    if done:
+        print(f"native_mod_adapt: {path.parent.name}/{path.name}: a legacy boolean is read as the Java game reads it")
+    else:
+        # Said, not guessed at: a ViaHorizon whose reader changed shows here.
+        print(f"native_mod_adapt: {path.parent.name}/{path.name}: its strict legacy boolean was not found as it was")
+    return new
+
+
 def main():
     source, mods = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     modules = owners(source)
@@ -978,6 +1010,7 @@ def main():
         new = code(old)
         if queued:
             new = game_queues(new, source_file)
+        new = legacy_booleans(new, source_file)
         if new != old:
             source_file.write_text(new, encoding="utf-8", errors="surrogateescape")
             print(f"native_mod_adapt: {source_file.parent.name}/{source_file.name} brought up to date")

@@ -72,6 +72,8 @@ jobs:
           python3 tools/mod_build_key.py --self-test
           python3 tools/ios_native_sdk.py --self-test
           python3 packaging/ios/native_stage_cfg.py --self-test
+          # The rules that bring a mod's source up to this game (ViaHorizon's among them).
+          python3 -m unittest tests.test_native_mod_adapt
 
   desktop:
     runs-on: ubuntu-latest

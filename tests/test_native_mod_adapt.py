@@ -539,6 +539,36 @@ class GameQueues(unittest.TestCase):
         ):
             self.assertIn(kept, new)
 
+    def test_viahorizons_legacy_boolean_is_read_as_the_java_game_reads_it(self):
+        # ViaHorizon 0.8.8-dev's release_codec.rs, as its file has it (CRLF).
+        strict = (
+            "pub fn end(r: &Reader<'_>) -> Result<()> {\r\n    Ok(())\r\n}\r\n"
+            "pub fn boolean(r: &mut Reader<'_>) -> Result<bool> {\r\n"
+            "    match r.u8()? {\r\n"
+            "        0 => Ok(false),\r\n"
+            "        1 => Ok(true),\r\n"
+            '        _ => Err(Error::new("Invalid legacy boolean")),\r\n'
+            "    }\r\n"
+            "}\r\n"
+            "pub fn optional_text(r: &mut Reader<'_>, w: &mut Writer) -> Result<()> {\r\n"
+        )
+        new = adapt.legacy_booleans(strict, Path("viahorizon/release_codec.rs"))
+        self.assertIn(
+            "pub fn boolean(r: &mut Reader<'_>) -> Result<bool> {\r\n"
+            "    // Horizon PE: as the Java game reads one, any byte but 0 being true.\r\n"
+            "    Ok(r.u8()? != 0)\r\n"
+            "}\r\n",
+            new,
+        )
+        self.assertNotIn("Invalid legacy boolean", new)
+        # The rest of the file stays as it was.
+        self.assertTrue(new.startswith("pub fn end(r: &Reader<'_>) -> Result<()> {\r\n"))
+        self.assertTrue(new.endswith("pub fn optional_text(r: &mut Reader<'_>, w: &mut Writer) -> Result<()> {\r\n"))
+        # Any other file, and a second pass, are left alone.
+        other = "fn boolean() -> bool { true }\n"
+        self.assertEqual(adapt.legacy_booleans(other, Path("x/y.rs")), other)
+        self.assertEqual(adapt.legacy_booleans(new, Path("viahorizon/release_codec.rs")), new)
+
     def test_another_file_stays_as_it_is(self):
         other = "use std::sync::mpsc;\nstruct Outbox {}\n"
         self.assertEqual(adapt.game_queues(other, Path("x/y.rs")), other)
