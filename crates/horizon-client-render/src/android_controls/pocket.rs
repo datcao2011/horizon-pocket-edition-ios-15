@@ -35,6 +35,68 @@ pub const AIR_TAP: Duration = Duration::from_millis(250);
 /// The least between two hits a hold makes by itself, where the rules have no recharge.
 pub const HOLD_HIT_GAP: Duration = Duration::from_millis(250);
 
+/// Horizon PE: "Hold Attack speed" (Options > Controls > Touch): on another's server a held Attack
+/// hits this many times a second, steadily, instead of waiting for the weapon to recharge. It is
+/// for a server whose fights don't use the recharge of newer versions: Hypixel keeps 1.8's, and
+/// the bar it shows there counts for nothing. 0, "Cooldown": it waits for the recharge, as it
+/// does everywhere else.
+pub const HOLD_RATE_RANGE: [u32; 2] = [5, 12];
+/// From this many hits a second the setting says it is risky: a server may take it for an
+/// auto-clicker.
+pub const HOLD_RATE_RISKY: u32 = 10;
+
+/// The setting as it is used: 0 (Cooldown), or within [`HOLD_RATE_RANGE`] (a file's 3 is 5, its
+/// 99 is 12).
+pub fn hold_rate(rate: u32) -> u32 {
+    if rate == 0 {
+        0
+    } else {
+        rate.clamp(HOLD_RATE_RANGE[0], HOLD_RATE_RANGE[1])
+    }
+}
+
+/// The time from one hit to the next at `rate` a second; None for Cooldown.
+pub fn hold_rate_gap(rate: u32) -> Option<Duration> {
+    match hold_rate(rate) {
+        0 => None,
+        rate => Some(Duration::from_secs(1) / rate),
+    }
+}
+
+/// The slider's steps: Cooldown at its left end, then one step for each speed, so every whole
+/// number of hits a second can be chosen.
+const HOLD_RATE_STEPS: u32 = HOLD_RATE_RANGE[1] - HOLD_RATE_RANGE[0] + 1;
+
+/// Where the slider stands for `rate`, from 0 (Cooldown) to 1 (the fastest).
+pub fn hold_rate_fraction(rate: u32) -> f32 {
+    match hold_rate(rate) {
+        0 => 0.0,
+        rate => (rate - HOLD_RATE_RANGE[0] + 1) as f32 / HOLD_RATE_STEPS as f32,
+    }
+}
+
+/// The speed at a place on the slider: the nearest step.
+pub fn hold_rate_at(fraction: f32) -> u32 {
+    let fraction = if fraction.is_finite() {
+        fraction.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    match (fraction * HOLD_RATE_STEPS as f32).round() as u32 {
+        0 => 0,
+        step => HOLD_RATE_RANGE[0] + step - 1,
+    }
+}
+
+/// What the slider shows after its name.
+pub fn hold_rate_label(rate: u32) -> String {
+    match hold_rate(rate) {
+        0 => "Cooldown".into(),
+        rate if rate >= HOLD_RATE_RISKY => format!("{rate} a second, risky"),
+        rate => format!("{rate} a second"),
+    }
+}
+
 /// What the game does for a held Attack button this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HoldStep {
@@ -67,6 +129,8 @@ pub struct AttackHold {
     acted: bool,
     /// The last hit this hold made.
     hit_at: Option<Instant>,
+    /// Horizon PE: with a speed ("Hold Attack speed"), when the next hit is due.
+    due: Option<Instant>,
 }
 
 impl AttackHold {
@@ -76,6 +140,21 @@ impl AttackHold {
     /// The button is down this frame, with `target` under the crosshair. `recharged`: the
     /// weapon's attack strength is full.
     pub fn down(&mut self, now: Instant, target: HoldTarget, recharged: bool) -> HoldStep {
+        self.down_paced(now, target, recharged, None)
+    }
+    /// [`down`](Self::down), with `pace` the time from one hit to the next ("Hold Attack speed",
+    /// [`hold_rate_gap`]): a hold then hits a creature on that beat, whether the weapon has
+    /// recharged or not. Each beat falls one `pace` after the last one was due, not after the frame
+    /// that hit, so the hits a second are the speed's own at any frame rate; a hold held up longer
+    /// than a beat (a stalled frame, the crosshair off the target) starts its beat again, and never
+    /// makes up the hits it missed. At most one hit a frame.
+    pub fn down_paced(
+        &mut self,
+        now: Instant,
+        target: HoldTarget,
+        recharged: bool,
+        pace: Option<Duration>,
+    ) -> HoldStep {
         let pressed = self.since.is_none();
         if pressed {
             self.since = Some(now);
@@ -99,13 +178,23 @@ impl AttackHold {
                 }
                 let chosen =
                     matches!(target, HoldTarget::Monster(_)) || self.started_on == Some(id);
-                let rested = self
-                    .hit_at
-                    .is_none_or(|at| now.duration_since(at) >= HOLD_HIT_GAP);
-                if chosen && (pressed || (recharged && rested)) {
+                let ready = match pace {
+                    Some(_) => self.due.is_none_or(|due| now >= due),
+                    None => {
+                        recharged
+                            && self
+                                .hit_at
+                                .is_none_or(|at| now.duration_since(at) >= HOLD_HIT_GAP)
+                    }
+                };
+                if chosen && (pressed || ready) {
                     self.fought = true;
                     self.acted = true;
                     self.hit_at = Some(now);
+                    self.due = pace.map(|gap| match self.due {
+                        Some(due) if now >= due && now.duration_since(due) < gap => due + gap,
+                        _ => now + gap,
+                    });
                     step.hit = true;
                 }
             }
@@ -358,7 +447,7 @@ pub fn fit_hotbar(room: &HotbarRoom) -> HotbarFit {
 }
 
 /// What a player set for the phone and the hand, not for one layout: where the virtual mouse's
-/// LMB and RMB stand, the hotbar's size and magnifier, how holding Attack and Use act, and the hitboxes' size. A preset, the other
+/// LMB and RMB stand, the hotbar's size and magnifier, how holding Attack and Use act (and the hold's speed), and the hitboxes' size. A preset, the other
 /// control system and "Default" bring layouts of their own, and upstream carries a list of such
 /// settings over each of them by hand; these are ours on that list. Without it the pair of
 /// buttons was back at its factory place after any of them.
@@ -372,6 +461,7 @@ pub struct Own {
     place_one_way: bool,
     hitbox_scale: f32,
     hitbox_on_servers: bool,
+    hold_attack_rate: u32,
 }
 
 impl super::layout::Settings {
@@ -385,6 +475,7 @@ impl super::layout::Settings {
             place_one_way: self.place_one_way,
             hitbox_scale: self.hitbox_scale,
             hitbox_on_servers: self.hitbox_on_servers,
+            hold_attack_rate: self.hold_attack_rate,
         }
     }
 
@@ -397,6 +488,7 @@ impl super::layout::Settings {
         self.place_one_way = own.place_one_way;
         self.hitbox_scale = own.hitbox_scale;
         self.hitbox_on_servers = own.hitbox_on_servers;
+        self.hold_attack_rate = own.hold_attack_rate;
     }
 }
 
@@ -418,6 +510,7 @@ mod tests {
             place_one_way: false,
             hitbox_scale: 1.5,
             hitbox_on_servers: true,
+            hold_attack_rate: 9,
             ..Settings::default()
         };
         let own = s.own();
@@ -540,6 +633,116 @@ mod tests {
         assert_eq!(p.down(400, Living(9), false), HIT, "the press is on it");
         assert_eq!(p.down(1100, Living(9), true), HIT, "the hold goes on");
         assert_eq!(p.down(1800, Living(4), true), IDLE, "not on another");
+    }
+
+    /// `Press::down` with a speed: `rate` hits a second.
+    fn paced(p: &mut Press, ms: u64, target: HoldTarget, recharged: bool, rate: u32) -> HoldStep {
+        let now = p.start + Duration::from_millis(ms);
+        p.hold.down_paced(now, target, recharged, hold_rate_gap(rate))
+    }
+
+    #[test]
+    fn a_hold_with_a_speed_hits_on_its_beat_whether_or_not_the_weapon_recharged() {
+        let mut p = Press::new();
+        // 10 a second: a hit every 100 ms, the bar never full.
+        assert_eq!(paced(&mut p, 0, Monster(7), false, 10), HIT, "the press");
+        assert_eq!(paced(&mut p, 16, Monster(7), false, 10), IDLE);
+        assert_eq!(paced(&mut p, 99, Monster(7), false, 10), IDLE, "not yet");
+        assert_eq!(paced(&mut p, 100, Monster(7), false, 10), HIT, "on the beat");
+        assert_eq!(paced(&mut p, 116, Monster(7), true, 10), IDLE, "a full bar is no hit");
+        // A frame late: the next beat is still at 300, not 315.
+        assert_eq!(paced(&mut p, 215, Monster(7), false, 10), HIT);
+        assert_eq!(paced(&mut p, 299, Monster(7), false, 10), IDLE);
+        assert_eq!(paced(&mut p, 300, Monster(7), false, 10), HIT);
+        // A player as a monster.
+        let player = HoldTarget::creature(3, false, true);
+        assert_eq!(paced(&mut p, 400, player, false, 10), HIT);
+        assert!(!p.up(450));
+        // Cooldown (0) is the hold as it always was.
+        let mut q = Press::new();
+        assert_eq!(paced(&mut q, 0, Monster(7), false, 0), HIT);
+        assert_eq!(paced(&mut q, 400, Monster(7), false, 0), IDLE, "not recharged");
+        assert_eq!(paced(&mut q, 625, Monster(7), true, 0), HIT);
+    }
+
+    #[test]
+    fn a_hold_with_a_speed_keeps_it_at_any_frame_rate() {
+        for rate in HOLD_RATE_RANGE[0]..=HOLD_RATE_RANGE[1] {
+            let gap = hold_rate_gap(rate).unwrap();
+            // 120, 60, 30 and 24 frames a second, for ten seconds.
+            for frame in [8u64, 16, 33, 41] {
+                let mut p = Press::new();
+                let mut hits = Vec::new();
+                let mut ms = 0;
+                while ms < 10_000 {
+                    if paced(&mut p, ms, Monster(1), false, rate) == HIT {
+                        hits.push(ms);
+                    }
+                    ms += frame;
+                }
+                let n = hits.len() as u32;
+                assert!(
+                    (10 * rate..=10 * rate + 1).contains(&n),
+                    "{rate} a second at a frame of {frame} ms: {n} hits in 10 s"
+                );
+                // Never two hits closer than a beat less one frame.
+                let least = gap.as_millis() as u64 - frame;
+                assert!(
+                    hits.windows(2).all(|w| w[1] - w[0] >= least),
+                    "{rate} a second at a frame of {frame} ms: {hits:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_hold_with_a_speed_makes_up_no_missed_hits() {
+        let mut p = Press::new();
+        assert_eq!(paced(&mut p, 0, Monster(7), false, 12), HIT);
+        // A stall of a second: one hit, not twelve, and the beat starts again from it.
+        assert_eq!(paced(&mut p, 1000, Monster(7), false, 12), HIT);
+        assert_eq!(paced(&mut p, 1016, Monster(7), false, 12), IDLE);
+        assert_eq!(paced(&mut p, 1050, Monster(7), false, 12), IDLE);
+        assert_eq!(paced(&mut p, 1084, Monster(7), false, 12), HIT);
+        // The crosshair off the target for a while: the first frame back on it hits once.
+        assert_eq!(paced(&mut p, 1100, Nothing, false, 12), IDLE);
+        assert_eq!(paced(&mut p, 1600, Monster(7), false, 12), HIT);
+        assert_eq!(paced(&mut p, 1616, Monster(7), false, 12), IDLE);
+    }
+
+    #[test]
+    fn a_hold_with_a_speed_spares_what_a_hold_always_spared() {
+        let mut p = Press::new();
+        assert_eq!(paced(&mut p, 0, Block, false, 12), MINE, "mines");
+        assert_eq!(paced(&mut p, 100, Living(9), false, 12), IDLE, "it walked in front");
+        assert_eq!(paced(&mut p, 200, Thing, false, 12), IDLE, "a thing takes a press");
+        assert_eq!(paced(&mut p, 300, Nothing, false, 12), IDLE, "no swing at air");
+        assert!(!p.up(400));
+        assert_eq!(paced(&mut p, 500, Thing, false, 12), HIT, "the press on a thing");
+        assert_eq!(paced(&mut p, 700, Thing, false, 12), IDLE);
+    }
+
+    #[test]
+    fn the_hold_speed_setting_is_cooldown_or_a_whole_number_from_5_to_12() {
+        assert_eq!(hold_rate(0), 0);
+        assert_eq!(hold_rate(3), 5);
+        assert_eq!(hold_rate(9), 9);
+        assert_eq!(hold_rate(99), 12);
+        assert_eq!(hold_rate_gap(0), None);
+        assert_eq!(hold_rate_gap(10), Some(Duration::from_millis(100)));
+        assert_eq!(hold_rate_gap(5), Some(Duration::from_millis(200)));
+        // The slider: Cooldown at the left end, every speed one step, each its own place.
+        assert_eq!(hold_rate_at(0.0), 0);
+        assert_eq!(hold_rate_at(1.0), 12);
+        assert_eq!(hold_rate_at(f32::NAN), 0);
+        for rate in [0, 5, 6, 7, 8, 9, 10, 11, 12] {
+            assert_eq!(hold_rate_at(hold_rate_fraction(rate)), rate, "{rate}");
+        }
+        // What it says: the speed, and from 10 that it is risky.
+        assert_eq!(hold_rate_label(0), "Cooldown");
+        assert_eq!(hold_rate_label(9), "9 a second");
+        assert_eq!(hold_rate_label(10), "10 a second, risky");
+        assert_eq!(hold_rate_label(12), "12 a second, risky");
     }
 
     #[test]

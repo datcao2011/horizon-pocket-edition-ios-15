@@ -282,6 +282,7 @@ impl Opt {
             // Short: with its "ON" or "OFF" it must fit a button of a pair (the first name,
             // "Wider hitboxes on servers", was cut off on a phone).
             Opt::TouchHitboxServers => "On servers too",
+            Opt::TouchHoldAttackRate => "Hold Attack speed",
             Opt::TouchMouseSensitivity => "Virtual mouse sensitivity",
             Opt::TouchAnalog => "360-degree movement",
             Opt::TouchCircleSize => "Touch circle size",
@@ -468,6 +469,9 @@ impl Opt {
                 let [least, most] = crate::android_controls::wide_hits::SCALE_RANGE;
                 unit(s.touch.hitbox_scale, least, most)
             }
+            Opt::TouchHoldAttackRate => Kind::Slider(
+                crate::android_controls::pocket::hold_rate_fraction(s.touch.hold_attack_rate),
+            ),
 
             Opt::ModSetting(i, j) => {
                 Kind::Slider(mod_setting(s, i, j).map_or(0.0, |m| m.value.fraction()))
@@ -731,6 +735,9 @@ impl Opt {
                     "100% (off)".into()
                 })
             }
+            Opt::TouchHoldAttackRate => Some(crate::android_controls::pocket::hold_rate_label(
+                s.touch.hold_attack_rate,
+            )),
             Opt::TouchHitboxServers => Some(
                 if s.touch.hitbox_on_servers {
                     "ON"
@@ -1241,6 +1248,14 @@ impl Opt {
                 // In steps of 5%, so the slider's low end is exactly the game's own hitboxes.
                 let [least, most] = crate::android_controls::wide_hits::SCALE_RANGE;
                 s.touch.hitbox_scale = ((least + v * (most - least)) * 20.0).round() / 20.0;
+            }
+            Opt::TouchHoldAttackRate => {
+                let rate = crate::android_controls::pocket::hold_rate_at(v);
+                s.touch.hold_attack_rate = rate;
+                // A speed is the held Attack's: asking for one turns the hold on.
+                if rate > 0 {
+                    s.touch.hold_attack = true;
+                }
             }
 
             Opt::ChatDelay => values::set(s, v),
@@ -4936,6 +4951,22 @@ impl OptionsUi {
                      it. Your reach stays the same. It works in your own worlds. On a server it \
                      works only with \"On servers too\" on: a server can treat it as cheating \
                      and kick or ban you, and one with anti-cheat may not count those hits."
+                        .into(),
+                    true,
+                ));
+                // Horizon PE: "Hold Attack speed" (android_controls/pocket.rs `HOLD_RATE_RANGE`).
+                rows.push(Row::Header("Hold Attack Speed"));
+                rows.push(Row::Big(Opt::TouchHoldAttackRate));
+                rows.push(Row::Body(
+                    "For Hypixel, which doesn't use the attack cooldown of newer versions: \
+                     holding Attack hits this many times a second instead of waiting for the \
+                     bar. Only on servers; in your own worlds it still waits for the bar."
+                        .into(),
+                    false,
+                ));
+                rows.push(Row::Body(
+                    "10 to 12 a second is risky: a server can treat it as an auto-clicker and \
+                     ban you."
                         .into(),
                     true,
                 ));

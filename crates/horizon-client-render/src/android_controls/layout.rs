@@ -566,6 +566,10 @@ pub struct Settings {
     /// Horizon PE: and on servers that are not the player's own world too, where it can be
     /// taken for cheating. Off: only in their own worlds.
     pub hitbox_on_servers: bool,
+    /// Horizon PE: "Hold Attack speed" (`pocket::HOLD_RATE_RANGE`): on another's server a held
+    /// Attack hits this many times a second instead of waiting for the weapon to recharge (for
+    /// Hypixel, which keeps 1.8's fights). 0: it waits, "Cooldown".
+    pub hold_attack_rate: u32,
     pub gyroscope: bool,
     pub gyro_sensitivity: f32,
     pub attack_indicator_left: bool,
@@ -762,6 +766,7 @@ impl Default for Settings {
             place_one_way: true,
             hitbox_scale: 1.0,
             hitbox_on_servers: false,
+            hold_attack_rate: 0,
             gyroscope: false,
             gyro_sensitivity: 1.0,
             attack_indicator_left: true,
@@ -1010,6 +1015,7 @@ impl Settings {
             super::pocket::SLOT_MM
         };
         self.hitbox_scale = super::wide_hits::clean(self.hitbox_scale);
+        self.hold_attack_rate = super::pocket::hold_rate(self.hold_attack_rate);
         self.dynamic_area_x = if self.dynamic_area_x.is_finite() {
             self.dynamic_area_x.clamp(0.0, 1.0)
         } else {

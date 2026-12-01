@@ -235,11 +235,25 @@ impl Game<'_> {
         // "recharged", so a hold hit once and no more.
         let recharged = self.legacy_rules()
             || self.hand_strength.scale(0.5, self.main_hand_attack_speed()) >= 1.0;
-        let step = self.mobile.attack_hold.down(now, target, recharged);
+        let pace = self.hold_attack_pace();
+        let step = self.mobile.attack_hold.down_paced(now, target, recharged, pace);
         if step.hit {
             self.remote_start_attack();
         }
         Some(if step.mine { 1.0 } else { 0.0 })
+    }
+    /// Horizon PE: "Hold Attack speed": the time from one hit to the next a held Attack keeps on
+    /// another's server (a multiplayer server, a friend's LAN world), where the setting is for
+    /// Hypixel, whose fights don't use the recharge. None: it waits for the recharge, as it does
+    /// in the player's own worlds (single player, a LAN world they host), whose fights use it.
+    fn hold_attack_pace(&self) -> Option<std::time::Duration> {
+        let elsewhere = self.remote.is_some() && self.integrated.is_none();
+        if !elsewhere {
+            return None;
+        }
+        horizon_client::android_controls::pocket::hold_rate_gap(
+            self.mobile.controls.settings.hold_attack_rate,
+        )
     }
     /// Horizon PE: a use of the Use mapping is about to act. `repeat`: it is the repeat of a
     /// button that is still held, not a press. A press chooses its side anew. A repeat with a

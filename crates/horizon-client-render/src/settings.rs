@@ -874,6 +874,8 @@ pub enum Opt {
     TouchHitboxScale,
     /// Horizon PE: `touch.hitbox_on_servers`.
     TouchHitboxServers,
+    /// Horizon PE: `touch.hold_attack_rate`.
+    TouchHoldAttackRate,
     TouchDynamicJoystick,
     TouchDynamicAreaX,
     TouchDynamicAreaY,
