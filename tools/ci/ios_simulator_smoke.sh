@@ -8,10 +8,11 @@
 #   tools/ci/ios_simulator_smoke.sh path/to/HorizonPE.app [CATALOG_MODS]
 # With CATALOG_MODS (`id@version,id@version`, the mods the app was built with:
 # tools/ios_native_sdk.py), the start must also say it read each mod's package from the bundle.
+#   tools/ci/ios_simulator_smoke.sh --boot
+# only starts that simulator and returns: ios.yml does so while the app is bundled, as a Simulator
+# just started took 2 to 12 minutes more to take the app (installing after its own first start).
+# The check above is the same either way.
 set -euo pipefail
-app=$1
-catalog_mods=${2:-}
-bundle=dev.horizon.pocketedition
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
 devices = json.load(sys.stdin)["devices"]
@@ -19,7 +20,17 @@ phones = [d for runtime, list_ in devices.items() if "iOS" in runtime for d in l
 print(phones[-1]["udid"] if phones else "")
 ')
 test -n "$device" || { echo '::error::no iPhone simulator on this machine'; exit 1; }
+if [ "${1:-}" = --boot ]; then
+  echo "Simulator: $device, started while the app is bundled"
+  # Not a failure here: the check boots it again and fails there if it cannot.
+  xcrun simctl boot "$device" || echo "::warning::the Simulator did not start now; the check starts it"
+  exit 0
+fi
+app=$1
+catalog_mods=${2:-}
+bundle=dev.horizon.pocketedition
 echo "Simulator: $device"
+# Already started (--boot) or not: either way it is waited for until it has.
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"

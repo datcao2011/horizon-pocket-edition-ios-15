@@ -1753,6 +1753,8 @@ struct Game<'a> {
     /// The offer of the Starling folder in shared storage (game/files_offer.rs).
     #[cfg(target_os = "android")]
     files_offer: files_offer::FilesOffer,
+    /// The mods' keys a touch button or a controller holds (game/mod_keys.rs).
+    mod_keys: mod_keys::ModKeys,
     #[cfg(any(target_os = "android", target_os = "ios"))]
     update_offer: update_offer::UpdateOffer,
     #[cfg(target_os = "android")]
@@ -4930,6 +4932,8 @@ impl Game<'_> {
         self.draw_whats_new(batch);
         self.draw_update_offer(batch);
         self.draw_catalog(batch);
+        // Horizon PE: the virtual mouse's pointer, over them.
+        self.draw_pointer_over_cards(batch);
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn draw_phone_offers(&mut self, _batch: &mut HudBatch) {}
@@ -11332,6 +11336,7 @@ impl<'a> Game<'a> {
             imports: Default::default(),
             #[cfg(target_os = "android")]
             files_offer: Default::default(),
+            mod_keys: Default::default(),
             #[cfg(any(target_os = "android", target_os = "ios"))]
             update_offer: Default::default(),
             #[cfg(any(target_os = "android", target_os = "ios"))]

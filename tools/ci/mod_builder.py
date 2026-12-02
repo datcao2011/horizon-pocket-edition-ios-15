@@ -27,14 +27,21 @@ compiled game compiles again exactly what a build from nothing would have compil
                              that workflow made, fetched into DEST (exit 1 when there is none)
     identity OUT             what a compiled game was built with: compiler, Xcode, paths, settings
     same A B                 whether two identities are one (exit 1 and the differences if not)
+    mark FILE                an identity's short name (ten hex digits): a kept game is named with
+                             it, so machines that differ each find their own
     pack OUT [--target DIR] [--cargo-home DIR] [--app DIR]   the compiled game as archives in OUT
     unpack FROM [--target DIR] [--cargo-home DIR] [--app DIR]
     log FILE                 stdin (cargo build -v) to FILE, and on without the command lines
     summary FILE TITLE [--allow REGEX] [--strict]   what that build compiled, and why
-    compare A.ipa B.ipa      what differs between two builds of the app
+    compare A.ipa B.ipa [--same]   what differs between two builds of the app (with --same:
+                             exit 1 unless they hold the same, file for file)
+    again TRIES OWN COMMAND...   COMMAND until it succeeds, TRIES times at most: a step that
+                             downloads, which the network alone fails now and then. A failure
+                             the command explains (a line of its errors starts with OWN) is final
     --self-test
 """
 
+import concurrent.futures
 import hashlib
 import io
 import json
@@ -46,7 +53,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import tomllib
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -57,7 +68,9 @@ PINNED_NS = PINNED * 1_000_000_000
 # Not the source: git's own files and what Cargo writes. Only at the top of the tree.
 SKIPPED = (".git", "target")
 GAME = "horizon-ios-game"
-MOD = "hmod-"
+# A mod's package: a catalog mod's (`hmod-<id>`), or an older-format mod's patched copies
+# (`horizon_patch`, `horizon_patch_client_lib`, ...: tools/older_mod_wire.py).
+MOD = ("hmod-", "horizon_patch")
 # What a compiled game depends on besides the source, the compiler and Xcode: the settings the
 # workflow builds with. Cargo itself compiles again a crate whose `env!` value changed; this is the
 # whole build's, checked before anything is taken.
@@ -73,7 +86,7 @@ SETTINGS = (
 # SHA-256 of the file with LF line ends. When ios.yml changes, read mod-builder.yml against it,
 # then record the new hash here: the self-test fails until then.
 MIRRORED = {
-    ".github/workflows/ios.yml": "089ca1698aeba65a557f42dfebc26d166c1f910ac23d851a72853afde465e3d8",
+    ".github/workflows/ios.yml": "dc25a1c928e7376c8b1fd05e82e5cd52217b3eb3bb7a1a2ada426fcc23323948",
 }
 
 
@@ -256,6 +269,13 @@ def identity() -> dict:
     }
 
 
+def mark(file: Path) -> str:
+    """The identity in `file` as ten hex digits: the same for the same identity however the file
+    was written."""
+    said_ = json.loads(file.read_text(encoding="utf-8"))
+    return hashlib.sha256(json.dumps(said_, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:10]
+
+
 def same(a: Path, b: Path) -> bool:
     one, other = (json.loads(p.read_text(encoding="utf-8")) for p in (a, b))
     if one == other:
@@ -285,11 +305,131 @@ def made_by(run: dict, workflow: str, events: list[str]) -> bool:
     return (path == workflow or path.startswith(workflow + "@")) and run.get("event") in events
 
 
+# How often a download is tried before it has failed, and the pause before try n + 1 (n times this).
+TRIES = 3
+PAUSE = 10
+
+
 def gh(path: str) -> dict:
-    done = subprocess.run(["gh", "api", path], capture_output=True, timeout=300)
-    if done.returncode != 0:
-        raise RuntimeError(done.stderr.decode("utf-8", "replace").strip()[:300])
-    return json.loads(done.stdout)
+    for attempt in range(1, TRIES + 1):
+        done = subprocess.run(["gh", "api", path], capture_output=True, timeout=300)
+        if done.returncode == 0:
+            return json.loads(done.stdout)
+        if attempt < TRIES:
+            time.sleep(attempt * PAUSE)
+    raise RuntimeError(done.stderr.decode("utf-8", "replace").strip()[:300])
+
+
+def again(tries: int, own: str, command: list[str], wait=time.sleep, errors=None) -> tuple[int, bytes]:
+    """Runs `command` until it succeeds, `tries` times at most: its exit code and what it printed,
+    of the try that ended it (what it wrote as errors is passed on from every try). A build that
+    waited an hour for a Mac should not end because one download timed out. A failure the command
+    explains itself (a line of its errors starts with `own`) is its answer, and final."""
+    errors = errors or sys.stderr.buffer
+    for attempt in range(1, tries + 1):
+        done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        errors.write(done.stderr)
+        errors.flush()
+        if done.returncode == 0:
+            return 0, done.stdout
+        explained = bool(own) and any(line.startswith(own.encode()) for line in done.stderr.splitlines())
+        if explained or attempt == tries:
+            return done.returncode, done.stdout
+        errors.write(f"::warning::that failed without a word of its own (try {attempt} of {tries}): "
+                     f"again in {attempt * PAUSE} s\n".encode())
+        errors.flush()
+        wait(attempt * PAUSE)
+    return 1, b""
+
+
+# A kept game is fetched in parts at once, each this big, this many at a time. One stream from
+# GitHub's file store came at about 14 MB/s: 81 s of a player's 3.5-minute build for 1.1 GB.
+PART = 32 << 20
+AT_ONCE = 8
+AGENT = "horizon-pe-mod-builder"
+
+
+class _Where(urllib.request.HTTPRedirectHandler):
+    """A redirect is not followed: the address it names is what is asked for."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def file_address(repo: str, artifact_id: int) -> str:
+    """Where GitHub keeps an artifact's zip: a signed address that needs no token and lasts about
+    a minute."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}/actions/artifacts/{artifact_id}/zip",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+                 "User-Agent": AGENT})
+    try:
+        urllib.request.build_opener(_Where).open(request, timeout=60)
+    except urllib.error.HTTPError as answer:
+        if answer.code in (301, 302, 303, 307, 308) and answer.headers.get("Location"):
+            return answer.headers["Location"]
+        raise
+    raise RuntimeError("GitHub named no address for the file")
+
+
+def parts(size: int, part: int = PART) -> list[tuple[int, int]]:
+    """The byte ranges, first and last, a file of `size` bytes is fetched in."""
+    return [(first, min(first + part, size) - 1) for first in range(0, size, part)]
+
+
+def fetch_in_parts(repo: str, artifact_id: int, out: Path) -> int:
+    """An artifact's zip into `out`, [`AT_ONCE`] parts at a time; its size. A part that does not
+    come is asked for again, at a new address once the first has gone stale."""
+    lock = threading.Lock()
+    address = [file_address(repo, artifact_id)]
+
+    def ask(span: tuple[int, int]) -> tuple[bytes, str]:
+        with lock:
+            url = address[0]
+        request = urllib.request.Request(url, headers={"Range": f"bytes={span[0]}-{span[1]}", "User-Agent": AGENT})
+        with urllib.request.urlopen(request, timeout=300) as response:
+            if response.status != 206:
+                raise RuntimeError(f"answered {response.status}, not a part")
+            return response.read(), response.headers.get("Content-Range", "")
+
+    first, said = ask((0, 0))
+    size = int(said.rsplit("/", 1)[-1])
+    with open(out, "wb") as file:
+        file.truncate(size)
+
+    def get(span: tuple[int, int]) -> None:
+        for attempt in range(1, TRIES + 1):
+            with lock:
+                url = address[0]
+            try:
+                data, _ = ask(span)
+                if len(data) != span[1] - span[0] + 1:
+                    raise RuntimeError(f"{len(data)} bytes of {span[1] - span[0] + 1}")
+                with open(out, "r+b") as file:
+                    file.seek(span[0])
+                    file.write(data)
+                return
+            except Exception:
+                if attempt == TRIES:
+                    raise
+                with lock:
+                    if address[0] == url:
+                        address[0] = file_address(repo, artifact_id)
+                time.sleep(attempt)
+
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        list(pool.map(get, parts(size)))
+    return size
+
+
+def whole(packed: Path) -> bool:
+    """Whether a fetched zip reads, every file's CRC-32 matching."""
+    try:
+        with zipfile.ZipFile(packed) as z:
+            return z.testzip() is None
+    except Exception:
+        return False
 
 
 def take(name: str, dest: Path, workflow: str, events: list[str]) -> int:
@@ -310,10 +450,26 @@ def take(name: str, dest: Path, workflow: str, events: list[str]) -> int:
                 shutil.rmtree(dest)
             dest.mkdir(parents=True)
             packed = dest.parent / f"{dest.name}.zip"
-            with open(packed, "wb") as file:
-                fetched = subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{artifact['id']}/zip"],
-                                         stdout=file, timeout=1800)
-            if fetched.returncode != 0:
+            came = False
+            started = time.monotonic()
+            try:
+                size = fetch_in_parts(repo, artifact["id"], packed)
+                came = whole(packed)
+                print(f"mod_builder: {name} came in parts, {size >> 20} MiB in {time.monotonic() - started:.0f} s"
+                      + ("" if came else ", and does not read: once more in one stream"))
+            except Exception as error:
+                print(f"mod_builder: {name} did not come in parts ({error}): in one stream")
+            for attempt in range(1, TRIES + 1):
+                if came:
+                    break
+                with open(packed, "wb") as file:
+                    fetched = subprocess.run(["gh", "api", f"repos/{repo}/actions/artifacts/{artifact['id']}/zip"],
+                                             stdout=file, timeout=1800)
+                came = fetched.returncode == 0
+                if not came and attempt < TRIES:
+                    print(f"mod_builder: {name} of run {run} did not come (try {attempt} of {TRIES})")
+                    time.sleep(attempt * PAUSE)
+            if not came:
                 print(f"mod_builder: {name} of run {run} could not be fetched")
                 packed.unlink(missing_ok=True)
                 continue
@@ -464,9 +620,60 @@ def shown(data: bytes) -> str:
     return "".join(chr(c) if 32 <= c < 127 else "." for c in data)
 
 
-def compare(first: Path, second: Path) -> str:
-    """What differs between two .ipa files, as a report: files only one has, files that differ,
-    and for the program itself how many bytes differ and what they spell."""
+def inner(x: bytes, y: bytes) -> list[str] | None:
+    """Two archives inside the app (its game tables), file by file: what differs between what
+    they hold, or None when one of them is no archive. Two archives of the same files are other
+    bytes when they were packed at another minute."""
+    try:
+        a, b = zipfile.ZipFile(io.BytesIO(x)), zipfile.ZipFile(io.BytesIO(y))
+    except zipfile.BadZipFile:
+        return None
+    with a, b:
+        one = {i.filename: (i.CRC, i.file_size) for i in a.infolist() if not i.is_dir()}
+        two = {i.filename: (i.CRC, i.file_size) for i in b.infolist() if not i.is_dir()}
+        found = [f"only in the first: {name}" for name in sorted(set(one) - set(two))]
+        found += [f"only in the second: {name}" for name in sorted(set(two) - set(one))]
+        for name in sorted(set(one) & set(two)):
+            if one[name] != two[name]:
+                found.append(f"differs: {name} ({one[name][1]} bytes against {two[name][1]}): "
+                             + told(a.read(name), b.read(name)))
+    return found
+
+
+def unordered(value):
+    """A JSON value with the order of its lists and objects taken out, to compare two that say
+    the same in another order."""
+    if isinstance(value, dict):
+        return sorted((key, unordered(item)) for key, item in value.items())
+    if isinstance(value, list):
+        return sorted(json.dumps(unordered(item), sort_keys=True) for item in value)
+    return value
+
+
+def told(x: bytes, y: bytes) -> str:
+    """How two files of an archive differ, in a line: the same data in another order, or where
+    they part."""
+    try:
+        p, q = json.loads(x), json.loads(y)
+    except ValueError:
+        at = next((i for i in range(min(len(x), len(y))) if x[i] != y[i]), min(len(x), len(y)))
+        return f"from byte {at}: `{shown(x[max(0, at - 20):at + 44])}` / `{shown(y[max(0, at - 20):at + 44])}`"
+    if p == q:
+        return "the same data, written differently"
+    if unordered(p) == unordered(q):
+        return "the same data in another order"
+    one, two = json.dumps(p, sort_keys=True), json.dumps(q, sort_keys=True)
+    at = next((i for i in range(min(len(one), len(two))) if one[i] != two[i]), min(len(one), len(two)))
+    return f"other data, from `{one[max(0, at - 60):at + 60]}` / `{two[max(0, at - 60):at + 60]}`"
+
+
+def compare(first: Path, second: Path) -> tuple[str, int]:
+    """What differs between two .ipa files, as a report, and how many files differ in what they
+    hold: files only one has, files whose content is another. A property list with the same
+    keys and values, and an archive of the same files, are the same content in other bytes
+    (the order a tool wrote them in, the minute they were packed), and are said so. For the
+    program itself: how many bytes differ and what they spell."""
+    real = 0
     with zipfile.ZipFile(first) as a, zipfile.ZipFile(second) as b:
         one = {i.filename: i for i in a.infolist() if not i.is_dir()}
         two = {i.filename: i for i in b.infolist() if not i.is_dir()}
@@ -475,32 +682,49 @@ def compare(first: Path, second: Path) -> str:
         for label, names in (("Only in the first", sorted(set(one) - set(two))),
                              ("Only in the second", sorted(set(two) - set(one)))):
             if names:
+                real += len(names)
                 lines += ["", f"{label}: " + ", ".join(names[:30])]
         differing = []
         for name in sorted(set(one) & set(two)):
             if one[name].CRC == two[name].CRC and one[name].file_size == two[name].file_size:
                 continue
             differing.append(name)
-        lines += ["", f"{len(set(one) & set(two)) - len(differing)} files are the same, "
-                      f"{len(differing)} differ."]
+        lines += ["", f"{len(set(one) & set(two)) - len(differing)} files are the same byte for byte, "
+                      f"{len(differing)} are other bytes."]
         for name in differing:
             x, y = a.read(name), b.read(name)
             lines += ["", f"**{name}**: {len(x)} bytes against {len(y)}"]
-            if name.endswith("Info.plist"):
+            if name.endswith(".plist"):
                 try:
                     p, q = plistlib.loads(x), plistlib.loads(y)
-                    for key in sorted(set(p) | set(q)):
-                        if p.get(key) != q.get(key):
-                            lines.append(f"- {key}: {p.get(key)!r} against {q.get(key)!r}")
+                    keys = [key for key in sorted(set(p) | set(q)) if p.get(key) != q.get(key)]
+                    for key in keys:
+                        lines.append(f"- {key}: {p.get(key)!r} against {q.get(key)!r}")
+                    if keys:
+                        real += 1
+                    else:
+                        lines.append("- the same keys and values, written in another order")
                 except Exception as error:  # A plist that does not read is only reported.
+                    real += 1
                     lines.append(f"- does not read: {error}")
-            elif len(x) == len(y):
+                continue
+            held = inner(x, y) if name.endswith(".zip") else None
+            if held is not None:
+                if held:
+                    real += 1
+                    lines += [f"- {line}" for line in held[:40]]
+                else:
+                    lines.append("- an archive of the same files, each the same: packed at another time")
+                continue
+            real += 1
+            if len(x) == len(y):
                 count, found = ranges(x, y)
                 lines.append(f"- {count} bytes differ, in {len(found)}{'+' if len(found) >= 60 else ''} places")
                 for start, end in found[:40]:
                     lo, hi = max(0, start - 24), min(len(x), end + 25)
                     lines.append(f"  - at {start:#x}, {end - start + 1} bytes: `{shown(x[lo:hi])}` / `{shown(y[lo:hi])}`")
-    return "\n".join(lines) + "\n"
+    lines += ["", f"{real} files differ in what they hold."]
+    return "\n".join(lines) + "\n", real
 
 
 def self_test() -> None:
@@ -526,6 +750,35 @@ def self_test() -> None:
         for name in recorded:
             assert time_of(source / name) == PINNED, name
         assert time_of(source / "target" / "made") != PINNED
+
+        # A command that fails by the network is run again; one that says why is not.
+        count = work / "count"
+        script = ("import sys, pathlib; c = pathlib.Path(sys.argv[1]); n = len(c.read_text()) if c.exists() else 0; "
+                  "c.write_text('x' * (n + 1)); print('try', n + 1); "
+                  "sys.exit(0) if n + 1 >= int(sys.argv[2]) else sys.exit(sys.argv[3] if sys.argv[3] else 1)")
+        waited, heard = [], io.BytesIO()
+        run = lambda succeeds_at, word, tries: again(
+            tries, "tool: ", [sys.executable, "-c", script, str(count), str(succeeds_at), word],
+            wait=waited.append, errors=heard)
+        assert run(3, "", 4) == (0, b"try 3" + os.linesep.encode()) and len(count.read_text()) == 3, waited
+        assert waited == [PAUSE, 2 * PAUSE] and heard.getvalue().count(b"::warning::") == 2, (waited, heard.getvalue())
+        count.unlink()
+        code, _ = run(9, "", 3)
+        assert code == 1 and len(count.read_text()) == 3
+        count.unlink()
+        code, _ = run(9, "tool: the catalog has no such mod", 4)
+        assert code == 1 and len(count.read_text()) == 1 and b"tool: the catalog has no such mod" in heard.getvalue()
+        count.unlink()
+        code, _ = run(9, "other: something", 2)
+        assert code == 1 and len(count.read_text()) == 2
+
+        # An identity's mark is its content's, not its file's.
+        one, other, third = work / "one.json", work / "other.json", work / "third.json"
+        one.write_text('{"rustc": "1.99.1", "xcode": "26.6"}', encoding="utf-8")
+        other.write_text('{\n "xcode": "26.6",\n "rustc": "1.99.1"\n}\n', encoding="utf-8")
+        third.write_text('{"rustc": "1.99.1", "xcode": "26.7"}', encoding="utf-8")
+        assert mark(one) == mark(other) != mark(third) and re.fullmatch(r"[0-9a-f]{10}", mark(one))
+        assert same(one, other) and not same(one, third)
 
         # A fresh checkout of the same source: every time is now, every content the same.
         fresh = work / "fresh"
@@ -584,11 +837,35 @@ def self_test() -> None:
                     z.writestr(name, b"x")
         ipa(work / "a.ipa", b"\0" * 100 + b"key=aaaa" + b"\0" * 100, "7")
         ipa(work / "b.ipa", b"\0" * 100 + b"key=bbbb" + b"\0" * 100, "8", ["Payload/HorizonPE.app/extra"])
-        report = compare(work / "a.ipa", work / "b.ipa")
+        report, real = compare(work / "a.ipa", work / "b.ipa")
         assert "Only in the second: Payload/HorizonPE.app/extra" in report, report
-        assert "1 files are the same, 2 differ" in report, report
+        assert "1 files are the same byte for byte, 2 are other bytes" in report, report
         assert "4 bytes differ, in 1 places" in report and "key=aaaa" in report, report
         assert "CFBundleVersion: '7' against '8'" in report, report
+        assert real == 3 and "3 files differ in what they hold" in report, report
+        # The same content in other bytes is not another app: a property list a tool wrote in
+        # another order, an archive of the same files packed at another minute.
+        def packed(path: Path, plist: bytes, when: tuple, table: bytes = b"table"):
+            tables = io.BytesIO()
+            with zipfile.ZipFile(tables, "w") as z:
+                z.writestr(zipfile.ZipInfo("tables/blocks.bin", when), table)
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("Payload/HorizonPE.app/HorizonPE", b"program")
+                z.writestr("Payload/HorizonPE.app/Info.plist", plist)
+                z.writestr("Payload/HorizonPE.app/assets/engine-data.zip", tables.getvalue())
+        both = {"CFBundleVersion": "9", "CFBundleName": "Horizon PE"}
+        packed(work / "c.ipa", plistlib.dumps(both, fmt=plistlib.FMT_XML, sort_keys=True), (2026, 1, 1, 0, 0, 0))
+        packed(work / "d.ipa", plistlib.dumps(both, fmt=plistlib.FMT_XML, sort_keys=False), (2026, 1, 2, 0, 0, 0))
+        report, real = compare(work / "c.ipa", work / "d.ipa")
+        assert real == 0, report
+        assert "written in another order" in report and "packed at another time" in report, report
+        packed(work / "e.ipa", plistlib.dumps(both, fmt=plistlib.FMT_XML, sort_keys=True), (2026, 1, 1, 0, 0, 0), b"other")
+        report, real = compare(work / "c.ipa", work / "e.ipa")
+        assert real == 1 and "differs: tables/blocks.bin (5 bytes against 5): from byte 0" in report, report
+        assert told(b'{"a": [1, 2], "b": 1}', b'{"b": 1, "a": [1, 2]}') == "the same data, written differently"
+        assert told(b'{"a": [{"x": 1}, {"y": 2}]}', b'{"a": [{"y": 2}, {"x": 1}]}') == "the same data in another order"
+        assert told(b'{"a": [1, 2]}', b'{"a": [1, 3]}').startswith("other data, from")
+        assert told(b"abc", b"abd").startswith("from byte 2")
 
     # A kept game is this repository's own run's, the newest still kept.
     def kept(ident, created, run, expired=False, name="game-base-abc-r1"):
@@ -639,6 +916,16 @@ def self_test() -> None:
     ])
     assert lock_differences(base, base) == []
     assert lock_differences(base, added) == [], lock_differences(base, added)
+    # An older-format mod's patched copies (tools/older_mod_wire.py): its packages are mods too.
+    patched = "version = 4\n\n" + "".join([
+        package("horizon-ios-game", "0.1.0", ["horizon-world", "horizon_patch", "serde"], source=None),
+        package("horizon-world", "0.1.0", ["rand", "serde"], source=None),
+        package("horizon_patch", "0.0.0", ["horizon-world", "horizon_patch_client_lib"], source=None),
+        package("horizon_patch_client_lib", "0.0.0", ["serde"], source=None),
+        package("rand", "0.8.5"),
+        package("serde", "1.0.200"),
+    ])
+    assert lock_differences(base, patched) == [], lock_differences(base, patched)
     # A mod that brings a second version of a crate: the game's own dependency is written with
     # its version from then on, and is the same package.
     second = added.replace(package("rand", "0.8.5"), package("rand", "0.8.5") + package("rand", "0.9.0")) \
@@ -664,6 +951,22 @@ def self_test() -> None:
     read = read_log(text)
     assert read["compiled"] == ["hmod-zoom", "horizon-ios-game"] and read["fresh"] == 1, read
     assert read["dirty"] == ["horizon-ios-game (/w/crates/horizon-ios-game): the file `x` has changed"], read
+
+    # A kept game's parts: every byte once, in order, none past the end.
+    assert parts(0) == [] and parts(1) == [(0, 0)]
+    assert parts(10, 4) == [(0, 3), (4, 7), (8, 9)] and parts(8, 4) == [(0, 3), (4, 7)]
+    spans = parts(1134567890)
+    assert spans[0][0] == 0 and spans[-1][1] == 1134567889
+    assert all(b[0] == a[1] + 1 for a, b in zip(spans, spans[1:]))
+    # A zip that reads is whole; one cut short is not.
+    with tempfile.TemporaryDirectory() as zips:
+        good = Path(zips) / "good.zip"
+        with zipfile.ZipFile(good, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("target.tar.zst", os.urandom(4096))
+        assert whole(good)
+        cut = Path(zips) / "cut.zip"
+        cut.write_bytes(good.read_bytes()[:3000])
+        assert not whole(cut)
 
     # The workflow the builder repeats is the one it was read against.
     root = Path(__file__).resolve().parents[2]
@@ -713,6 +1016,8 @@ def main() -> None:
         sys.exit(take(args[1], Path(args[2]).resolve(), args[4], rest[1::2]))
     elif len(args) == 2 and args[0] == "identity":
         Path(args[1]).write_text(json.dumps(identity(), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    elif len(args) == 2 and args[0] == "mark":
+        print(mark(Path(args[1])))
     elif len(args) == 3 and args[0] == "same":
         sys.exit(0 if same(Path(args[1]), Path(args[2])) else 1)
     elif len(args) >= 4 and args[0] == "pack":
@@ -726,12 +1031,19 @@ def main() -> None:
         strict = "--strict" in rest
         allow = rest[rest.index("--allow") + 1] if "--allow" in rest else None
         sys.exit(summary(Path(args[1]), args[2], allow, strict))
-    elif len(args) == 3 and args[0] == "compare":
-        report = compare(Path(args[1]), Path(args[2]))
+    elif len(args) >= 4 and args[0] == "again" and args[1].isdigit() and 1 <= int(args[1]) <= 9:
+        code, printed = again(int(args[1]), args[2], args[3:])
+        sys.stdout.buffer.write(printed)
+        sys.stdout.flush()
+        sys.exit(code)
+    elif len(args) in (3, 4) and args[0] == "compare" and args[3:] in ([], ["--same"]):
+        report, real = compare(Path(args[1]), Path(args[2]))
         print(report)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
                 out.write(report + "\n")
+        # `--same`: the two must hold the same, file for file.
+        sys.exit(1 if args[3:] and real else 0)
     else:
         sys.exit(__doc__)
 

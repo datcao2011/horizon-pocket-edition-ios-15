@@ -147,6 +147,8 @@ pub mod neoforge_mob_maps;
 pub mod net;
 pub mod nether_portal;
 pub mod no_resources;
+// Horizon PE: an older-format mod's settings, kept as files (game/starling/native_compat.rs).
+pub mod old_mod_settings;
 pub mod old_world;
 pub mod osk;
 pub mod patrol;
@@ -210,6 +212,10 @@ pub mod ticket_levels;
 pub mod title;
 pub mod toasts;
 pub mod touch;
+// Horizon PE: the keys the touch buttons hold for the mods (game/pocket/touch_mod_keys.rs).
+pub mod touch_mod_keys;
+// Horizon PE: what takes an iPhone keyboard's characters first (game/runtime/control.rs).
+pub mod typed_text;
 pub mod ui_theme;
 pub mod vanillagen;
 pub mod viewed_levels_net;
