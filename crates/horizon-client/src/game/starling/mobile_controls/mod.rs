@@ -395,7 +395,9 @@ impl Game<'_> {
         let below = player
             .ground
             .supporting_block
-            .map_or([at.x.floor(), at.z.floor()], |b| [f64::from(b.x), f64::from(b.z)]);
+            .map_or([at.x.floor(), at.z.floor()], |b| {
+                [f64::from(b.x), f64::from(b.z)]
+            });
         let view = horizon_client::android_controls::pocket::BridgeView::facing(
             self.yaw,
             f64::from(crouched.width) / 2.0,

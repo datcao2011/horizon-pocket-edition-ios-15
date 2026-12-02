@@ -120,11 +120,20 @@ mod stick_tests {
             ..Keys::default()
         };
         let k = back.turned(1);
-        assert_eq!((k.forward, k.backward, k.left, k.right), (false, true, false, true));
+        assert_eq!(
+            (k.forward, k.backward, k.left, k.right),
+            (false, true, false, true)
+        );
         let k = back.turned(-1);
-        assert_eq!((k.forward, k.backward, k.left, k.right), (false, true, true, false));
+        assert_eq!(
+            (k.forward, k.backward, k.left, k.right),
+            (false, true, true, false)
+        );
         let k = back.turned(8);
-        assert_eq!((k.forward, k.backward, k.left, k.right), (false, true, false, false));
+        assert_eq!(
+            (k.forward, k.backward, k.left, k.right),
+            (false, true, false, false)
+        );
         // Nothing pressed (or only opposite keys) stays as it is; jump and sneak are left alone.
         let none = Keys {
             forward: true,
