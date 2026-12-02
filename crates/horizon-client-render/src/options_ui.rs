@@ -706,14 +706,9 @@ impl Opt {
             }
             Opt::TouchOffhand => Some(if s.touch.offhand_button { "On" } else { "Off" }.into()),
             // Whether it is wanted, by this switch or by the layout editor's list.
-            Opt::TouchBridgeButton => Some(
-                if s.touch.bridge_wanted() {
-                    "On"
-                } else {
-                    "Off"
-                }
-                .into(),
-            ),
+            Opt::TouchBridgeButton => {
+                Some(if s.touch.bridge_wanted() { "On" } else { "Off" }.into())
+            }
             Opt::TouchShield => Some(
                 if s.touch.shield_button {
                     "Button"

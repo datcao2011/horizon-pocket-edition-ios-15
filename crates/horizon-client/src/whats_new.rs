@@ -82,26 +82,26 @@ const EARLIER_1_1_0: Earlier = Earlier {
 /// Every change of 1.1.2 a player can see (the owner's word, 2026-11-30): its card scrolls.
 const NEW_1_1_2: &[&str] = &[
     "A build with your mods now takes about 5 minutes, not 30 to 60.",
-            "36 older-format mods are in the Catalog, under Older. Tap New mods to see them.",
-            "ViaHorizon in the Catalog joins servers of older versions, 1.8 up to 1.21.",
-            "Zoom and waypoint mods bring their touch buttons, shown only with the mod.",
-            "The Mods page names a mod that makes a build take 30 to 60 minutes.",
-            "The Mods page says how many builds are ahead of yours, and can stop yours.",
-            "A finished build put away by mistake can be brought back on the Mods page.",
-            "The Catalog says Installed for a built-in mod, and when a mod is unfinished.",
+    "36 older-format mods are in the Catalog, under Older. Tap New mods to see them.",
+    "ViaHorizon in the Catalog joins servers of older versions, 1.8 up to 1.21.",
+    "Zoom and waypoint mods bring their touch buttons, shown only with the mod.",
+    "The Mods page names a mod that makes a build take 30 to 60 minutes.",
+    "The Mods page says how many builds are ahead of yours, and can stop yours.",
+    "A finished build put away by mistake can be brought back on the Mods page.",
+    "The Catalog says Installed for a built-in mod, and when a mod is unfinished.",
     "Hotbar Magnifier: turn it off in the Control Hub's Buttons tab.",
     "Virtual mouse: two fingers scroll, and a tap off the chat hides the keyboard.",
 ];
 const FIXED_1_1_2: &[&str] = &[
     "With Frame Generation on, the game no longer freezes as a world opens.",
-            "Frame Generation shows each frame sooner: less delay after a touch.",
-            "A frame cap of 60 gives 60 frames a second on a 120 Hz screen, not 50 to 58.",
-            "A mouse or the virtual mouse can press the Catalog and What's New buttons.",
-            "You can type in the forms a server shows you, such as a login.",
-            "Hold Attack keeps hitting other players, as it does monsters.",
-            "Mods keep their settings when you close the game.",
-            "A mod's key works from the touch buttons, such as VeinSweep's sneak.",
-            "An older mod's own screen brings up the keyboard for its text boxes.",
+    "Frame Generation shows each frame sooner: less delay after a touch.",
+    "A frame cap of 60 gives 60 frames a second on a 120 Hz screen, not 50 to 58.",
+    "A mouse or the virtual mouse can press the Catalog and What's New buttons.",
+    "You can type in the forms a server shows you, such as a login.",
+    "Hold Attack keeps hitting other players, as it does monsters.",
+    "Mods keep their settings when you close the game.",
+    "A mod's key works from the touch buttons, such as VeinSweep's sneak.",
+    "An older mod's own screen brings up the keyboard for its text boxes.",
     "Shader packs made for Iris work fully again, such as Photon's moving plants.",
     "The Mods page follows a build as it goes, without being opened again.",
 ];
@@ -128,9 +128,7 @@ const NOTES: &[Notes] = &[
             "Turn the Bridge button on in Options > Controls > Touch: it ends the top row.",
             "Hold Attack speed is in Options > Controls > Touch, under Hitbox size.",
         ],
-        fixed: &[
-            "With a shader pack, a frame cap of 60 holds 60 instead of falling to 40.",
-        ],
+        fixed: &["With a shader pack, a frame cap of 60 holds 60 instead of falling to 40."],
         // 1.1.2, 1.1.1 and 1.1.0 came out days before: their news is said again, the newest
         // first, for whoever skipped them. 1.1.2's part names the New mods button: kept.
         earlier: &[EARLIER_1_1_2, EARLIER_1_1_1, EARLIER_1_1_0],
@@ -504,7 +502,10 @@ mod tests {
                 controls_above |= !earlier.controls.is_empty();
             }
         }
-        assert_eq!(carried, 6, "1.1.1 carries one release, 1.1.2 two, 1.1.3 three");
+        assert_eq!(
+            carried, 6,
+            "1.1.1 carries one release, 1.1.2 two, 1.1.3 three"
+        );
     }
 
     /// Each line is one short sentence. (1.1.2's card names every change, the owner's word,

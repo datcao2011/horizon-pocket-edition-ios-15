@@ -290,13 +290,7 @@ impl BridgeView {
     /// side of their middle, with eyes `eye` above their feet, their middle `from_middle` east
     /// (+X) and south (+Z) of the middle of the block they stand on, and blocks within `reach`
     /// of their eyes (`block_interaction_range`).
-    pub fn facing(
-        yaw: f32,
-        half_width: f64,
-        eye: f64,
-        from_middle: [f64; 2],
-        reach: f64,
-    ) -> Self {
+    pub fn facing(yaw: f32, half_width: f64, eye: f64, from_middle: [f64; 2], reach: f64) -> Self {
         // The game's yaw a quarter at a time: 0 south (+Z), 1 west (-X), 2 north (-Z), 3 east.
         let quarter = (f64::from(yaw) / 90.0).round().rem_euclid(4.0) as u8;
         let face = match quarter {
