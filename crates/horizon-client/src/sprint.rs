@@ -185,7 +185,7 @@ mod stick_tests {
         // A crouched player at scale 1, in the middle of a block or off to a side, each way.
         for yaw in [0.0f32, 90.0, 180.0, 270.0, 200.0] {
             for from_middle in [[0.0, 0.0], [0.3, -0.3], [-0.45, 0.45], [0.6, -0.6]] {
-                let bridge = BridgeView::facing(yaw, 0.3, 1.27, from_middle);
+                let bridge = BridgeView::facing(yaw, 0.3, 1.27, from_middle, 4.5);
                 assert_ne!(bridge.turn, 0, "{yaw} {from_middle:?}");
                 let face = [f64::from(bridge.face[0]), f64::from(bridge.face[2])];
                 // The stick pulled straight back (and only just: a third of its travel), as the

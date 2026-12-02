@@ -674,8 +674,17 @@ fn deserialize_layouts<'de, D: serde::Deserializer<'de>>(
     }
     let mut layouts = Settings::default().layouts;
     for (output, input) in layouts.iter_mut().zip(rows) {
+        let bridge_factory = output[Control::Bridge as usize];
         let known = input.len().min(output.len());
         output[..known].copy_from_slice(&input[..known]);
+        // Horizon PE: the Bridge button's first place (1.1.3's first test apps), over the Attack
+        // button, was in the way of looking around: one still exactly there was never placed by
+        // the player, and takes today's, in the top row. The rest of it is kept.
+        let bridge = &mut output[Control::Bridge as usize];
+        if bridge.center == [0.80, 0.45] && bridge.size == 0.105 {
+            bridge.center = bridge_factory.center;
+            bridge.size = bridge_factory.size;
+        }
         // The Mods edition's first builds of 1.0.0 had the zoom button a little lower under the
         // hub, on the Coordinates HUD, and then in the top row: one still exactly at either
         // place was never placed by the player, and takes today's.
@@ -723,8 +732,9 @@ impl Default for Settings {
             // The two waypoint buttons: the top row goes on to the right with them.
             Placement::new(0.62, 0.055, 0.075),
             Placement::new(0.66, 0.055, 0.075),
-            // The Bridge button: over the Attack button, left of Use, clear of both.
-            Placement::new(0.80, 0.45, 0.105),
+            // The Bridge button: the top row's last, clear of where a thumb looks around
+            // (`TouchControls::placement` stands it next after the row's last button shown).
+            Placement::new(0.70, 0.055, 0.075),
         ];
         let mut layouts = [base; 3];
         layouts[2][Control::Sneak as usize] = Placement::new(0.13, 0.76, 0.10);
@@ -2149,6 +2159,16 @@ impl Settings {
                 self.sprint_button && self.mode != Mode::Dpad && !self.sprint_with_joystick
             }
             _ => true,
+        }
+    }
+    /// Horizon PE: the Bridge button is wanted, by "Bridge button" on the Touch page or the
+    /// layout editor's list (which [`visible`](Self::visible) also hides under a style that
+    /// draws none of the built-in buttons).
+    pub fn bridge_wanted(&self) -> bool {
+        match self.button_visibility[Control::Bridge as usize] {
+            1 => true,
+            2 => false,
+            _ => self.bridge_button,
         }
     }
     pub fn slot(&self, c: Control) -> usize {

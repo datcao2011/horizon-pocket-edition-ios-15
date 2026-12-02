@@ -273,6 +273,9 @@ pub struct BridgeView {
     /// player hanging far over a side of the block they stand on (their middle more than a
     /// stop's distance past it), where no view reaches the side straight ahead of them.
     pub on_side: bool,
+    /// Whether the side is within the player's reach from wherever the crouch stops them: false
+    /// for a player a server made about three times their size or more.
+    pub in_reach: bool,
 }
 
 /// The steps a crouched player is held back from an edge in (`Player.maybeBackOffFromEdge`):
@@ -284,9 +287,16 @@ const ACROSS_MARGIN: f64 = 0.02;
 
 impl BridgeView {
     /// The bridge a player looking at `yaw` faces, for a crouched player `half_width` wide each
-    /// side of their middle, with eyes `eye` above their feet and their middle `from_middle`
-    /// east (+X) and south (+Z) of the middle of the block they stand on.
-    pub fn facing(yaw: f32, half_width: f64, eye: f64, from_middle: [f64; 2]) -> Self {
+    /// side of their middle, with eyes `eye` above their feet, their middle `from_middle` east
+    /// (+X) and south (+Z) of the middle of the block they stand on, and blocks within `reach`
+    /// of their eyes (`block_interaction_range`).
+    pub fn facing(
+        yaw: f32,
+        half_width: f64,
+        eye: f64,
+        from_middle: [f64; 2],
+        reach: f64,
+    ) -> Self {
         // The game's yaw a quarter at a time: 0 south (+Z), 1 west (-X), 2 north (-Z), 3 east.
         let quarter = (f64::from(yaw) / 90.0).round().rem_euclid(4.0) as u8;
         let face = match quarter {
@@ -340,20 +350,22 @@ impl BridgeView {
                 .min_by(|a, b| worst(*a).total_cmp(&worst(*b)))
                 .unwrap_or(0),
         };
+        let slant = if turn == 0 {
+            1.0
+        } else {
+            std::f64::consts::SQRT_2
+        };
+        let pitch = bridge_pitch(half_width, eye, slant);
+        // The ray to the side from the farthest stop: `slant` times as far over the ground as
+        // the stop is past the edge, and down at the pitch. A little short of the reach.
+        let ray = slant * half_width / f64::from(pitch).to_radians().cos();
         Self {
             face,
             yaw: view_yaw(turn),
-            on_side: fits(turn),
-            pitch: bridge_pitch(
-                half_width,
-                eye,
-                if turn == 0 {
-                    1.0
-                } else {
-                    std::f64::consts::SQRT_2
-                },
-            ),
+            pitch,
             turn,
+            on_side: fits(turn),
+            in_reach: ray <= reach - 0.05,
         }
     }
     /// The way the bridge grows, in words.
@@ -962,7 +974,7 @@ mod tests {
         ];
         for (yaw, face, name) in cases {
             // A player standing in the middle of a block, at scale 1.
-            let bridge = BridgeView::facing(yaw, 0.3, 1.27, [0.0, 0.0]);
+            let bridge = BridgeView::facing(yaw, 0.3, 1.27, [0.0, 0.0], 4.5);
             assert_eq!(bridge.face, face, "{yaw}");
             assert_eq!(bridge.direction(), name, "{yaw}");
             // Where they looked: more along the bridge than any other way.
@@ -1004,15 +1016,16 @@ mod tests {
             for yaw in [0.0, 90.0, 180.0, 270.0, 30.0, -100.0, 222.0] {
                 for k in -40..=40 {
                     let across = f64::from(k) / 40.0 * (0.5 + half - 0.01);
-                    let face = BridgeView::facing(yaw, half, eye, [0.0, 0.0]).face;
+                    let face = BridgeView::facing(yaw, half, eye, [0.0, 0.0], 4.5).face;
                     // Along the bridge, anywhere: it does not count.
                     let from_middle = if face[0] != 0 {
                         [0.37, across]
                     } else {
                         [across, -0.21]
                     };
-                    let bridge = BridgeView::facing(yaw, half, eye, from_middle);
+                    let bridge = BridgeView::facing(yaw, half, eye, from_middle, 4.5);
                     assert_eq!(bridge.face, face);
+                    assert!(bridge.in_reach, "scale {scale}");
                     let dir = view(bridge.yaw, bridge.pitch);
                     let face = face.map(f64::from);
                     let side = [face[2].abs(), 0.0, face[0].abs()];
@@ -1057,6 +1070,18 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_player_too_big_to_reach_the_side_is_told_so() {
+        // Three times the size and more, the side is farther than the 4.5 blocks a player
+        // reaches; a server's longer reach brings it back.
+        for scale in [3.0, 4.0, 8.0] {
+            let bridge = BridgeView::facing(0.0, 0.3 * scale, 1.27 * scale, [0.0, 0.0], 4.5);
+            assert!(!bridge.in_reach, "scale {scale}");
+            let far = BridgeView::facing(0.0, 0.3 * scale, 1.27 * scale, [0.0, 0.0], 64.0);
+            assert!(far.in_reach, "scale {scale}");
         }
     }
 

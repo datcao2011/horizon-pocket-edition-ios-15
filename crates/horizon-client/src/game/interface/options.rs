@@ -1034,7 +1034,7 @@ impl Game<'_> {
             let path = Self::game_dir().join(CAP_PACING_FILE);
             CapPacing::from_learned(&std::fs::read_to_string(path).unwrap_or_default())
         });
-        pacing.context(limit, &pack, std::time::Instant::now());
+        pacing.context(limit, pack, std::time::Instant::now());
         Self::prefer_display_rate(pacing.rate(limit, generated, highest));
         let Some(acquired) = self.renderer.as_mut().and_then(|r| r.acquired_at.take()) else {
             return false;
@@ -1082,7 +1082,7 @@ impl Game<'_> {
     /// dimension it is, and the shader pack drawing it (`""`: none). (Built everywhere, so every
     /// build's lint reads it; iOS alone asks.)
     #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
-    fn cap_pacing_frame(&self) -> (bool, u64, String) {
+    fn cap_pacing_frame(&self) -> (bool, u64, &str) {
         use std::hash::{Hash, Hasher};
         let counting = self.screen == Screen::Playing
             && self.title.is_none()
@@ -1100,10 +1100,11 @@ impl Game<'_> {
             .renderer
             .as_ref()
             .is_some_and(|r| r.shader_pack_kind().is_some());
+        // Borrowed: `CapPacing::context` keeps a copy only when the pack changes.
         let pack = if drawing {
-            self.settings.horizon.shader_pack.clone()
+            self.settings.horizon.shader_pack.as_str()
         } else {
-            String::new()
+            ""
         };
         (counting, scene.finish(), pack)
     }

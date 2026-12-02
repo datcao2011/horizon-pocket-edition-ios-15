@@ -705,11 +705,9 @@ impl Opt {
                 Some(if s.touch.keyboard_button { "On" } else { "Off" }.into())
             }
             Opt::TouchOffhand => Some(if s.touch.offhand_button { "On" } else { "Off" }.into()),
-            // Whether it is shown, by this switch or by the layout editor's list.
+            // Whether it is wanted, by this switch or by the layout editor's list.
             Opt::TouchBridgeButton => Some(
-                if s.touch
-                    .visible(crate::android_controls::layout::Control::Bridge)
-                {
+                if s.touch.bridge_wanted() {
                     "On"
                 } else {
                     "Off"
@@ -1406,10 +1404,10 @@ impl Opt {
             Opt::TouchKeyboardButton => s.touch.keyboard_button ^= true,
             Opt::TouchOffhand => s.touch.offhand_button ^= true,
             Opt::TouchBridgeButton => {
-                // The other of what is shown now (by this switch or by the layout editor's
+                // The other of what is wanted now (by this switch or by the layout editor's
                 // list); the editor's show or hide gives way to the switch from here on.
+                s.touch.bridge_button = !s.touch.bridge_wanted();
                 let bridge = crate::android_controls::layout::Control::Bridge;
-                s.touch.bridge_button = !s.touch.visible(bridge);
                 s.touch.button_visibility[bridge as usize] = 0;
             }
             Opt::TouchShield => s.touch.shield_button ^= true,
@@ -4983,8 +4981,8 @@ impl OptionsUi {
                 rows.push(Row::Body(
                     "For Hypixel, which doesn't use the attack cooldown of newer versions: \
                      holding Attack hits this many times a second instead of waiting for the \
-                     bar. Casual is 5 to 7 a second, Competitive 8 to 12. Only on servers; in \
-                     your own worlds it still waits for the bar."
+                     bar. Casual is 5 to 7 a second, Competitive 8 to 12. Only on servers and \
+                     friends' worlds you join; in your own worlds it still waits for the bar."
                         .into(),
                     false,
                 ));

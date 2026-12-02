@@ -403,9 +403,14 @@ impl Game<'_> {
             f64::from(crouched.width) / 2.0,
             f64::from(crouched.eye_height),
             [at.x - (below[0] + 0.5), at.z - (below[1] + 0.5)],
+            self.block_reach,
         );
         if !view.on_side {
             self.bridge_line("Bridge: stand on the block, not over its side");
+            return;
+        }
+        if !view.in_reach {
+            self.bridge_line("Bridge: at this size you can't reach the block's side");
             return;
         }
         let turn = horizon_client::android_controls::pocket::turn_to(self.yaw, view.yaw);
