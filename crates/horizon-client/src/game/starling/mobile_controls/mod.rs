@@ -49,6 +49,9 @@ pub(super) struct MobileControls {
 struct Bridging {
     /// The side of the block stood on that blocks go on.
     face: [i32; 3],
+    /// The eighths of a turn the view is to the right of straight back along the bridge: the
+    /// movement keys turn as many to the left (`bridge_turn`).
+    turn: i32,
     /// The view it turned the player to: another turn (a swipe, the server) ends it.
     yaw: f32,
     pitch: f32,
@@ -314,6 +317,12 @@ impl Game<'_> {
     pub(in crate::game) fn bridging(&self) -> bool {
         self.mobile.bridge.is_some()
     }
+    /// Horizon PE: while the Bridge button is on, the eighths of a turn its view is to the right
+    /// of straight back along the bridge: the movement keys turn as many to the left, so pulling
+    /// the stick back walks straight along the bridge (`sprint::Keys::turned`).
+    pub(in crate::game) fn bridge_turn(&self) -> Option<i32> {
+        self.mobile.bridge.map(|b| b.turn)
+    }
     /// Horizon PE: the Bridge button (`pocket::BridgeView`) this frame: a tap (`tapped`) turns
     /// it on, or off. It ends by itself when the player looks elsewhere (a swipe, the server
     /// turning them), dies, leaves the world or its dimension, rides, flies, swims or glides.
@@ -380,23 +389,36 @@ impl Game<'_> {
         }
         // The crouch it holds, at the player's own size.
         let crouched = horizon_client::pose::Pose::Crouching.dimensions(player.scale);
+        // Where across the block they stand on they are: its middle is where the crosshair
+        // keeps to. The block the game found them standing on, or the one under their middle.
+        let at = player.position;
+        let below = player
+            .ground
+            .supporting_block
+            .map_or([at.x.floor(), at.z.floor()], |b| [f64::from(b.x), f64::from(b.z)]);
         let view = horizon_client::android_controls::pocket::BridgeView::facing(
             self.yaw,
             f64::from(crouched.width) / 2.0,
             f64::from(crouched.eye_height),
+            [at.x - (below[0] + 0.5), at.z - (below[1] + 0.5)],
         );
+        if !view.on_side {
+            self.bridge_line("Bridge: stand on the block, not over its side");
+            return;
+        }
         let turn = horizon_client::android_controls::pocket::turn_to(self.yaw, view.yaw);
         let tilt = view.pitch - self.pitch;
         self.turn_player(f64::from(turn) / 0.15, f64::from(tilt) / 0.15);
         self.mobile.bridge = Some(Bridging {
             face: view.face,
+            turn: view.turn,
             yaw: self.yaw,
             pitch: self.pitch,
             dim: self.dim,
         });
         self.sync_toggle(0);
         self.bridge_line(&format!(
-            "Bridging {}: walk back holding Use. Swipe or tap Bridge to stop.",
+            "Bridging {}: pull the stick back holding Use. Swipe or tap Bridge to stop.",
             view.direction()
         ));
     }

@@ -248,29 +248,45 @@ impl PlaceHold {
 /// Horizon PE: the Bridge button (`layout::Control::Bridge`; the game's side is
 /// game/starling/mobile_controls: `bridge_step`). Bridging on a phone is aiming: the crosshair
 /// has to stay on the side of the block the player stands on, at its edge, while a thumb walks
-/// them backwards. A tap turns the player to look straight back along the way they faced (the
-/// nearest of the four directions) and down at the angle that puts the crosshair on that side
-/// as a crouched player comes to the edge; while it is on they crouch, and a block in hand goes
-/// on that side alone. It places nothing by itself and turns nothing after the tap.
+/// them backwards. A tap turns the player to look back along the way they faced (the nearest
+/// of the four directions), an eighth of a turn to one side, and down at the angle that puts
+/// the crosshair on that side as a crouched player comes to the edge. While it is on they
+/// crouch, a block in hand goes on that side alone, and the stick's keys turn back by the same
+/// eighth (`sprint::Keys::turned`): pulling the stick back walks straight along the bridge on
+/// two keys, the game's diagonal crouch (`input::modify_input`'s square movement), 1.41 times
+/// as fast as one key's. It places nothing by itself and turns nothing after the tap.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BridgeView {
     /// The way the bridge grows: the side of the block stood on that each new block goes on
     /// (from it to the new one, as [`PlaceHold`] names a side).
     pub face: [i32; 3],
-    /// Looking straight back along it, in the game's degrees (0 south, 90 west).
+    /// Looking back along it, [`turn`](Self::turn) eighths of a turn to the right, in the
+    /// game's degrees (0 south, 90 west).
     pub yaw: f32,
     /// And down, in the game's degrees (90 is straight down).
     pub pitch: f32,
+    /// The eighths of a turn the view is to the right of straight back: 1 or -1, or 0 for a
+    /// player whose crosshair an eighth to either side would leave the side (a server's scale
+    /// making them wider than it allows). The stick's keys turn as many eighths to the left.
+    pub turn: i32,
+    /// Whether the crosshair stays on the side wherever the crouch stops them: false only for a
+    /// player hanging far over a side of the block they stand on (their middle more than a
+    /// stop's distance past it), where no view reaches the side straight ahead of them.
+    pub on_side: bool,
 }
 
 /// The steps a crouched player is held back from an edge in (`Player.maybeBackOffFromEdge`):
 /// the game stops them less than one step short of where their box would leave the block.
 const EDGE_STEP: f64 = 0.05;
 
+/// How far inside the side's two ends (across the bridge) the crosshair keeps.
+const ACROSS_MARGIN: f64 = 0.02;
+
 impl BridgeView {
     /// The bridge a player looking at `yaw` faces, for a crouched player `half_width` wide each
-    /// side of their middle, with eyes `eye` above their feet.
-    pub fn facing(yaw: f32, half_width: f64, eye: f64) -> Self {
+    /// side of their middle, with eyes `eye` above their feet and their middle `from_middle`
+    /// east (+X) and south (+Z) of the middle of the block they stand on.
+    pub fn facing(yaw: f32, half_width: f64, eye: f64, from_middle: [f64; 2]) -> Self {
         // The game's yaw a quarter at a time: 0 south (+Z), 1 west (-X), 2 north (-Z), 3 east.
         let quarter = (f64::from(yaw) / 90.0).round().rem_euclid(4.0) as u8;
         let face = match quarter {
@@ -279,10 +295,65 @@ impl BridgeView {
             2 => [0, 0, -1],
             _ => [1, 0, 0],
         };
+        let back = f32::from((quarter + 2) % 4) * 90.0;
+        let view_yaw = |turn: i32| (back + 45.0 * turn as f32).rem_euclid(360.0);
+        // Across the bridge: the player's middle from the side's middle (a block wide).
+        let across = if face[0] != 0 {
+            from_middle[1]
+        } else {
+            from_middle[0]
+        };
+        // An eighth to one side, the crosshair meets the side as far across from the player's
+        // middle as they are past the edge, from `nearest` to `half_width` where the crouch stops
+        // them, towards the side's middle or away from it. The farthest from the side's middle
+        // it can be, for each view (straight back, it stays straight across from them):
+        let nearest = stop_nearest(half_width);
+        let worst = |turn: i32| {
+            if turn == 0 {
+                return across.abs();
+            }
+            let y = f64::from(view_yaw(turn)).to_radians();
+            // Which way across the view goes (`Entity.calculateViewVector`: -sin, cos).
+            let way = if face[0] != 0 { y.cos() } else { -y.sin() }.signum();
+            (across + way * nearest)
+                .abs()
+                .max((across + way * half_width).abs())
+        };
+        let fits = |turn: i32| worst(turn) < 0.5 - ACROSS_MARGIN;
+        let turning = |turn: i32| turn_to(yaw, view_yaw(turn)).abs();
+        let turn = match (fits(1), fits(-1)) {
+            // Both do: the one nearer where they look.
+            (true, true) => {
+                if turning(-1) < turning(1) {
+                    -1
+                } else {
+                    1
+                }
+            }
+            (true, false) => 1,
+            (false, true) => -1,
+            // Neither eighth keeps it on the side: straight back if that does, else whichever
+            // view keeps it nearest (a player hanging over the side of the block).
+            _ if fits(0) => 0,
+            _ => [1, -1, 0]
+                .into_iter()
+                .min_by(|a, b| worst(*a).total_cmp(&worst(*b)))
+                .unwrap_or(0),
+        };
         Self {
             face,
-            yaw: f32::from((quarter + 2) % 4) * 90.0,
-            pitch: bridge_pitch(half_width, eye),
+            yaw: view_yaw(turn),
+            on_side: fits(turn),
+            pitch: bridge_pitch(
+                half_width,
+                eye,
+                if turn == 0 {
+                    1.0
+                } else {
+                    std::f64::consts::SQRT_2
+                },
+            ),
+            turn,
         }
     }
     /// The way the bridge grows, in words.
@@ -299,17 +370,23 @@ impl BridgeView {
 /// The view down, in degrees, that puts the crosshair on the side of the block a crouched
 /// player stands on as they come to its edge. The game stops them with their middle from one
 /// [`EDGE_STEP`] short of `half_width` past the edge up to `half_width` past it (their box still
-/// over the block); from there a ray `eye` above the block's top, looking straight back, crosses
-/// the side's plane below the top while its pitch is steeper than `eye / (half_width - step)`,
-/// and above the bottom (1 lower) while it is flatter than `(eye + 1) / half_width`. The middle
-/// of the two is on the side from every place they can stop at.
-pub fn bridge_pitch(half_width: f64, eye: f64) -> f32 {
-    // A player so small that a step is half of them (a server's scale): they stop no farther
-    // back than half of their half width.
-    let nearest = (half_width - EDGE_STEP).max(half_width / 2.0);
-    let steepest = (eye / nearest).atan();
-    let flattest = ((eye + 1.0) / half_width).atan();
+/// over the block). From there a ray `eye` above the block's top, looking back along the bridge
+/// and going `slant` times as far over the ground as along the bridge (1 straight back, the
+/// square root of 2 an eighth to one side), crosses the side's plane below the top while its
+/// pitch's tangent is more than `eye / (slant * (half_width - step))`, and above the bottom
+/// (1 lower) while it is less than `(eye + 1) / (slant * half_width)`. The middle of the two is
+/// on the side from every place they can stop at.
+pub fn bridge_pitch(half_width: f64, eye: f64, slant: f64) -> f32 {
+    let steepest = (eye / (slant * stop_nearest(half_width))).atan();
+    let flattest = ((eye + 1.0) / (slant * half_width)).atan();
     ((steepest + flattest) / 2.0).to_degrees() as f32
+}
+
+/// The nearest past an edge a crouched player `half_width` wide each side of their middle
+/// stops: one [`EDGE_STEP`] short of `half_width`, or for a player so small that a step is half
+/// of them (a server's scale), half of their half width.
+fn stop_nearest(half_width: f64) -> f64 {
+    (half_width - EDGE_STEP).max(half_width / 2.0)
 }
 
 /// The turn from `from` to `to` (degrees of yaw) the short way round, in -180..180.
@@ -865,7 +942,8 @@ mod tests {
     }
 
     #[test]
-    fn the_bridge_grows_the_way_the_player_faces_and_they_look_straight_back() {
+    fn the_bridge_grows_the_way_the_player_faces_and_they_look_back_an_eighth_to_a_side() {
+        use std::f64::consts::FRAC_1_SQRT_2;
         let cases: [(f32, [i32; 3], &str); 14] = [
             (0.0, [0, 0, 1], "south"),
             (44.0, [0, 0, 1], "south"),
@@ -883,54 +961,100 @@ mod tests {
             (3600.0, [0, 0, 1], "south"),
         ];
         for (yaw, face, name) in cases {
-            let bridge = BridgeView::facing(yaw, 0.3, 1.27);
+            // A player standing in the middle of a block, at scale 1.
+            let bridge = BridgeView::facing(yaw, 0.3, 1.27, [0.0, 0.0]);
             assert_eq!(bridge.face, face, "{yaw}");
             assert_eq!(bridge.direction(), name, "{yaw}");
             // Where they looked: more along the bridge than any other way.
             let before = view(yaw, 0.0);
             let along = before[0] * f64::from(face[0]) + before[2] * f64::from(face[2]);
-            assert!(along >= std::f64::consts::FRAC_1_SQRT_2 - 1e-6, "{yaw}");
-            // Where they look now: exactly back along it, level with the world's axes.
+            assert!(along >= FRAC_1_SQRT_2 - 1e-6, "{yaw}");
+            // Where they look now: back along it, an eighth of a turn to one side.
+            assert!(bridge.turn == 1 || bridge.turn == -1, "{yaw}");
             let after = view(bridge.yaw, 0.0);
-            assert!((after[0] + f64::from(face[0])).abs() < 1e-6, "{yaw}");
-            assert!((after[2] + f64::from(face[2])).abs() < 1e-6, "{yaw}");
+            let back = -(after[0] * f64::from(face[0]) + after[2] * f64::from(face[2]));
+            assert!((back - FRAC_1_SQRT_2).abs() < 1e-6, "{yaw}: {back}");
+            let straight = view(bridge.yaw - 45.0 * bridge.turn as f32, 0.0);
+            assert!((straight[0] + f64::from(face[0])).abs() < 1e-6, "{yaw}");
+            assert!((straight[2] + f64::from(face[2])).abs() < 1e-6, "{yaw}");
             assert!((0.0..360.0).contains(&bridge.yaw), "{yaw}");
+            // Of the two eighths, the one nearer where they looked.
+            let other = bridge.yaw - 90.0 * bridge.turn as f32;
+            assert!(
+                turn_to(yaw, bridge.yaw).abs() <= turn_to(yaw, other).abs() + 1e-3,
+                "{yaw}"
+            );
         }
     }
 
     #[test]
     fn the_bridge_view_puts_the_crosshair_on_the_side_wherever_the_edge_stops_a_crouch() {
-        // The game's crouching player at scale 1: 0.6 wide, eyes 1.27 up.
-        let pitch = bridge_pitch(0.3, 1.27);
+        // The game's crouching player at scale 1 (0.6 wide, eyes 1.27 up): an eighth to a side,
+        // and straight back as for a player too wide for that.
+        let pitch = bridge_pitch(0.3, 1.27, std::f64::consts::SQRT_2);
+        assert!((76.85..77.0).contains(&pitch), "{pitch}");
+        let pitch = bridge_pitch(0.3, 1.27, 1.0);
         assert!((80.6..80.75).contains(&pitch), "{pitch}");
-        // The scales a server may give a player (a quarter to twice), each of the four ways.
+        // The scales a server may give a player (a quarter to twice), each of the four ways and
+        // from between them, standing anywhere across the block, from its middle to hanging
+        // over its ends as far as the crouch lets them.
         for scale in [0.25, 0.5, 0.75, 1.0, 1.5, 2.0] {
             let (half, eye) = (0.3 * scale, 1.27 * scale);
-            for yaw in [0.0, 90.0, 180.0, 270.0] {
-                let bridge = BridgeView::facing(yaw, half, eye);
-                let dir = view(bridge.yaw, bridge.pitch);
-                let face = bridge.face.map(f64::from);
-                // The block stood on: its top at 0, the side's plane 0.5 out from its middle.
-                let nearest = (half - EDGE_STEP).max(half / 2.0);
-                for step in 0..=20 {
-                    let past = nearest + (half - nearest) * f64::from(step) / 20.0;
-                    // The eye: `past` beyond the side's plane, `eye` above the top.
-                    let out = 0.5 + past;
-                    let start = [face[0] * out, eye, face[2] * out];
-                    // Where the ray crosses the side's plane (0.5 out along the face).
-                    let speed = dir[0] * face[0] + dir[2] * face[2];
-                    assert!(speed < 0.0, "it looks back towards the block");
-                    let t = -past / speed;
-                    let at = [0, 1, 2].map(|i| start[i] + dir[i] * t);
-                    assert!(t > 0.0 && t < 4.5, "within reach: {t}");
-                    // Below the top and above the bottom, with room to spare; straight across.
-                    assert!(
-                        (-0.98..-0.02).contains(&at[1]),
-                        "scale {scale}, yaw {yaw}, {past} past: crosses at {:?}",
-                        at
-                    );
-                    let across = [at[0] * face[2].abs(), at[2] * face[0].abs()];
-                    assert!(across.iter().all(|v| v.abs() < 1e-9));
+            let nearest = stop_nearest(half);
+            for yaw in [0.0, 90.0, 180.0, 270.0, 30.0, -100.0, 222.0] {
+                for k in -40..=40 {
+                    let across = f64::from(k) / 40.0 * (0.5 + half - 0.01);
+                    let face = BridgeView::facing(yaw, half, eye, [0.0, 0.0]).face;
+                    // Along the bridge, anywhere: it does not count.
+                    let from_middle = if face[0] != 0 {
+                        [0.37, across]
+                    } else {
+                        [across, -0.21]
+                    };
+                    let bridge = BridgeView::facing(yaw, half, eye, from_middle);
+                    assert_eq!(bridge.face, face);
+                    let dir = view(bridge.yaw, bridge.pitch);
+                    let face = face.map(f64::from);
+                    let side = [face[2].abs(), 0.0, face[0].abs()];
+                    // Anywhere but the last of hanging over an end, the crosshair stays on the
+                    // side wherever the crouch stops them; the fast way at scale 1 and below,
+                    // and for a bigger player wherever their middle is far enough from the
+                    // side's (else an eighth would take it past the side's far end).
+                    let what = format!("scale {scale}, yaw {yaw}, {across} across");
+                    let reach = 0.5 - ACROSS_MARGIN + nearest;
+                    if (across.abs() - reach).abs() > 1e-9 {
+                        assert_eq!(bridge.on_side, across.abs() < reach, "{what}");
+                    }
+                    if across.abs() >= reach - 1e-9 {
+                        continue;
+                    }
+                    if scale <= 1.0 || across.abs() > half - 0.5 + ACROSS_MARGIN + 1e-9 {
+                        assert_ne!(bridge.turn, 0, "{what}");
+                    }
+                    for step in 0..=20 {
+                        let past = nearest + (half - nearest) * f64::from(step) / 20.0;
+                        // The eye: `past` beyond the side's plane, `eye` above the block's top
+                        // (at 0), `across` from its middle; the side's plane is 0.5 out.
+                        let out = 0.5 + past;
+                        let start = [0, 1, 2].map(|i| face[i] * out + side[i] * across);
+                        let start = [start[0], eye, start[2]];
+                        let speed = dir[0] * face[0] + dir[2] * face[2];
+                        assert!(speed < 0.0, "it looks back towards the block");
+                        let t = -past / speed;
+                        let at = [0, 1, 2].map(|i| start[i] + dir[i] * t);
+                        assert!(t > 0.0 && t < 4.5, "within reach: {t}");
+                        // Below the top and above the bottom, and between the side's two ends,
+                        // with room to spare.
+                        assert!(
+                            (-0.98..-0.02).contains(&at[1]),
+                            "{what}, {past} past: crosses at {at:?}"
+                        );
+                        let on = at[0] * side[0] + at[2] * side[2];
+                        assert!(
+                            on.abs() < 0.5 - ACROSS_MARGIN + 1e-9,
+                            "{what}, {past} past: crosses at {at:?}"
+                        );
+                    }
                 }
             }
         }

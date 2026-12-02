@@ -4999,10 +4999,11 @@ impl OptionsUi {
                 rows.push(Row::Big(Opt::TouchBridgeButton));
                 rows.push(Row::Body(
                     "Tap Bridge facing where the bridge should go (straight north, east, south \
-                     or west, the nearest): you turn to face back, look down at the angle \
-                     bridging needs and crouch. Walk back holding Use: each block goes on the \
-                     side of the one you stand on as you reach its edge. Swipe to look around, \
-                     or tap Bridge again, to stop."
+                     or west, the nearest): you turn to look back and a little to one side, \
+                     down at the angle bridging needs, and crouch. Pull the stick back holding \
+                     Use: you crouch-walk straight along the bridge, faster than straight back, \
+                     and each block goes on the side of the one you stand on at its edge. Swipe \
+                     to look around, or tap Bridge again, to stop."
                         .into(),
                     false,
                 ));

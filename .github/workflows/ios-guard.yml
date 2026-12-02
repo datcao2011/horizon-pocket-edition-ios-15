@@ -153,7 +153,7 @@ jobs:
           cargo test -p starling-catalog --test catalog -- every_older_mod_file_the_ios_catalog_lists_may_be_downloaded
           # Every older mod's file, its authors' fetched, through the Catalog's install check.
           python3 tools/older_files.py "$RUNNER_TEMP/older-files"
-          HORIZON_OLDER_FILES="$RUNNER_TEMP/older-files" cargo test -p horizon-client-lib --lib -- ios_releases:: starling_releases:: preparer:: mod_builds:: catalog_page:: whats_new:: typed_text:: touch_mod_keys:: old_mod_settings:: virtual_mouse_ a_finger_scrolls_the_offers_both_ways the_fallback_index_parses the_buttons_tab_rows_are_hit_under_the_hotbar_magnifier the_layout_editor_has_only_the_controls_of_what_the_app_has
+          HORIZON_OLDER_FILES="$RUNNER_TEMP/older-files" cargo test -p horizon-client-lib --lib -- ios_releases:: starling_releases:: preparer:: mod_builds:: catalog_page:: whats_new:: typed_text:: touch_mod_keys:: stick_tests:: old_mod_settings:: virtual_mouse_ a_finger_scrolls_the_offers_both_ways the_fallback_index_parses the_buttons_tab_rows_are_hit_under_the_hotbar_magnifier the_layout_editor_has_only_the_controls_of_what_the_app_has
           # The older mods' patch generator: a function the Mods edition's own mods changed can be changed again.
           cargo test -p horizon-mod-api-gen --lib -- patch::applied_returns::
 
